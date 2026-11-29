@@ -339,3 +339,8 @@
   <div id="preview-{{ job.id }}"></div>
   {% endif %}
 </article>
+{% if include_bulk_oob %}
+  {% with oob=True %}
+    {% include 'partials/bulk_bar.html' %}
+  {% endwith %}
+{% endif %}

@@ -630,6 +630,8 @@ class RoutesTests(unittest.TestCase):
         self.assertIn('data-celebrate="1"', first)
         self.assertIn('Done', first)
         self.assertIn('Saved 500 B (-50%)', first)
+        self.assertIn('id="queue-panel"', first)
+        self.assertIn('hx-swap-oob="true"', first)
 
         second = self.client.get(f"/jobs/{job['id']}").get_data(as_text=True)
         self.assertNotIn('data-celebrate="1"', second)
