@@ -142,6 +142,10 @@ def _bulk_context() -> dict:
     active_count = sum(1 for j in all_jobs if j['status'] in ('queued', 'running'))
     done_ids = [j['id'] for j in all_jobs if j['status'] == 'done']
     done_count = len(done_ids)
+    error_count = sum(1 for j in all_jobs if j['status'] == 'error')
+    total_size = sum(int(j.get('size') or 0) for j in all_jobs)
+    engines = registry.engine_statuses()
+    sess = jobs.session_stats()
     segments = [
         'done' if j['status'] == 'done'
         else ('active' if j['status'] in ('queued', 'running') else 'pending')
@@ -153,11 +157,16 @@ def _bulk_context() -> dict:
         'active_count': active_count,
         'done_ids': done_ids,
         'done_count': done_count,
+        'error_count': error_count,
+        'total_size_str': _format_size(total_size),
+        'engines_ready': sum(1 for e in engines if e['ready']),
+        'engines_total': len(engines),
         'converting_index': min(done_count + 1, total) if active_count else done_count,
         'all_done': total >= 2 and ready_count == 0 and active_count == 0 and done_count >= 2,
         'visible': total >= 2,
         'segments': segments,
-        'session': jobs.session_stats(),
+        'session': sess,
+        'session_size_str': _format_size(sess['processed_bytes']),
     }
 
 
@@ -333,8 +342,11 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
                 jobs.delete_job(job['id'], allow_active=True)
                 abort(500)
             size = in_path.stat().st_size if in_path.is_file() else 0
+            details = registry.probe_file_details(category, in_path, ext)
             jobs.set_size(job['id'], size)
+            jobs.set_details(job['id'], details)
             job['size'] = size
+            job['details_line'] = details
             rows.append(_row_context(job))
 
         return render_template(
@@ -508,6 +520,14 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
             'partials/bulk_bar.html',
             bulk=_bulk_context(),
             oob=True,
+        )
+
+    @application.post('/jobs/clear')
+    def clear_jobs_route():
+        jobs.clear_all_jobs()
+        return render_template(
+            'partials/clear_all.html',
+            bulk=_bulk_context(),
         )
 
     @application.post('/jobs/<job_id>/cancel')

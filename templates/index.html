@@ -3,8 +3,8 @@
 
 {% block content %}
 <div id="workspace" class="{% if jobs %}has-files{% endif %}">
-  <div id="left-rail" class="space-y-5">
-    <section id="intro" class="{% if jobs %}hidden{% endif %} space-y-2">
+  <div id="left-rail">
+    <section id="intro" class="{% if jobs %}hidden{% endif %} mb-5 space-y-2">
       <h1 class="font-display text-[28px] md:text-[36px] font-extrabold leading-tight">
         Turn any file into
         <span class="swap"><span class="swap-track">
@@ -14,68 +14,55 @@
       <p class="text-[16px] text-muted">Private, fast, and it never leaves your device.</p>
     </section>
 
-    <div id="left-rail-card" class="space-y-4">
-      <p id="left-rail-title" class="{% if not jobs %}hidden{% endif %} font-mono text-[12px] font-bold uppercase tracking-wider text-muted">
-        Add files
-      </p>
+    <form id="upload-form"
+          hx-post="/upload"
+          hx-target="#file-list"
+          hx-swap="beforeend"
+          hx-encoding="multipart/form-data"
+          hx-trigger="change from:#picker"
+          hx-indicator="#upload-status">
+      <input id="picker" type="file" name="files" multiple class="hidden">
 
-      <form id="upload-form"
-            hx-post="/upload"
-            hx-target="#file-list"
-            hx-swap="beforeend"
-            hx-encoding="multipart/form-data"
-            hx-trigger="change from:#picker"
-            hx-indicator="#upload-status">
-        <input id="picker" type="file" name="files" multiple class="hidden">
-
-        <label id="dropzone"
-               for="picker"
-               class="{% if jobs %}hidden{% else %}flex{% endif %} dropzone-v3 md:min-h-[320px] cursor-pointer flex-col items-center justify-center gap-3.5 px-5 py-8 text-center">
-          <span class="drop-square flex items-center justify-center" aria-hidden="true">
-            {{ icon('upload', 24) }}
-          </span>
-          <span class="font-display text-[20px] font-bold">
-            <span class="dropzone-label-idle">Drop files here, or choose them</span>
-            <span class="dropzone-label-drag">Release to add</span>
-          </span>
-          <span class="btn-x h-12 min-h-[48px] min-w-[200px] px-5 pointer-events-none text-[16px]">
-            Choose files
-          </span>
-          <span class="font-mono text-[12px] text-muted">
-            Up to {{ max_upload_mb }} MB per file<span class="paste-hint"> · or paste (Ctrl+V)</span>
-          </span>
-        </label>
-
-        <label id="slim-dropzone"
-               for="picker"
-               class="{% if not jobs %}hidden{% else %}flex{% endif %} dropzone-v3 h-14 min-h-[56px] lg:h-auto lg:min-h-[96px] lg:flex-col lg:py-4 cursor-pointer items-center justify-center gap-2 px-4 text-center text-[15px] font-bold">
-          {{ icon('plus', 20) }}
-          <span class="dropzone-label-idle">Add more files</span>
+      <label id="dropzone"
+             for="picker"
+             class="{% if jobs %}hidden{% else %}flex{% endif %} dropzone-v3 md:min-h-[320px] cursor-pointer flex-col items-center justify-center gap-3.5 px-5 py-8 text-center">
+        <span class="drop-square flex items-center justify-center" aria-hidden="true">
+          {{ icon('upload', 24) }}
+        </span>
+        <span class="font-display text-[20px] font-bold">
+          <span class="dropzone-label-idle">Drop files here, or choose them</span>
           <span class="dropzone-label-drag">Release to add</span>
-        </label>
+        </span>
+        <span class="btn-x h-12 min-h-[48px] min-w-[200px] px-5 pointer-events-none text-[16px]">
+          Choose files
+        </span>
+        <span class="font-mono text-[12px] text-muted">
+          Up to {{ max_upload_mb }} MB per file<span class="paste-hint"> · or paste (Ctrl+V)</span>
+        </span>
+      </label>
 
-        <div id="upload-status" class="htmx-indicator mt-3 items-center justify-between gap-3 rounded-[8px] border-2 border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm">
-          <div class="flex items-center gap-2 font-mono text-[13px]">
-            {{ icon('loader', 18, 'motion-safe:animate-spin') }}
-            <span>Uploading...</span>
-          </div>
-          <button type="button" id="cancel-upload-btn" class="btn-x-flat h-8 min-h-[32px] px-2.5 font-mono text-xs">
-            Cancel
-          </button>
+      <label id="slim-dropzone"
+             for="picker"
+             class="{% if not jobs %}hidden{% else %}flex{% endif %} lg:hidden dropzone-v3 h-14 min-h-[56px] cursor-pointer items-center justify-center gap-2 px-4 text-center text-[15px] font-bold">
+        {{ icon('plus', 20) }}
+        <span class="dropzone-label-idle">Add more files</span>
+        <span class="dropzone-label-drag">Release to add</span>
+      </label>
+
+      <div id="upload-status" class="htmx-indicator mb-3 lg:mt-0 items-center justify-between gap-3 rounded-[8px] border-2 border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5 text-sm shadow-[var(--shadow-sm)]">
+        <div class="flex items-center gap-2 font-mono text-[13px]">
+          {{ icon('loader', 18, 'motion-safe:animate-spin') }}
+          <span>Uploading...</span>
         </div>
-      </form>
-
-      <div id="desktop-bulk" class="hidden lg:block space-y-3">
-        {% set desktop = True %}
-        {% include 'partials/_bulk_inner.html' %}
+        <button type="button" id="cancel-upload-btn" class="btn-x-flat h-8 min-h-[32px] px-2.5 font-mono text-xs">
+          Cancel
+        </button>
       </div>
+    </form>
 
-      <p id="desktop-session" class="hidden lg:block font-mono text-[13px] text-muted tabular-nums">
-        {%- if session.converted_count > 0 -%}{{ session.converted_count }} converted this session{%- endif -%}
-      </p>
-    </div>
+    {% include 'partials/queue_panel.html' %}
 
-    <section id="category-tiles" class="{% if jobs %}hidden{% endif %} grid grid-cols-3 gap-3 sm:grid-cols-5" aria-label="Supported categories">
+    <section id="category-tiles" class="{% if jobs %}hidden{% endif %} mt-5 grid grid-cols-3 gap-3 sm:grid-cols-5" aria-label="Supported categories">
       {% set tile_specs = [
         ('video', 'VIDEO', 'film', 'cat-video'),
         ('audio', 'AUDIO', 'music', 'cat-audio'),
@@ -97,24 +84,30 @@
     </section>
   </div>
 
-  <section id="file-list" class="{% if not jobs %}hidden{% endif %} mt-4 lg:mt-0 min-w-0 space-y-4" aria-label="Files">
-    {% for job in jobs %}
-      {% include 'partials/file_card.html' %}
-    {% endfor %}
-  </section>
-</div>
+  <div id="file-column" class="{% if not jobs %}hidden{% endif %} mt-4 lg:mt-0">
+    <section id="file-list" class="space-y-4" aria-label="Files">
+      {% for job in jobs %}
+        {% include 'partials/file_card.html' %}
+      {% endfor %}
+    </section>
 
-<footer id="footer-line" class="{% if bulk.visible %}max-lg:hidden{% endif %} mt-8 border-t-2 border-[var(--line)] pt-4 flex flex-wrap items-center justify-between gap-2 text-[14px] text-muted">
-  <p>Files delete automatically after 1 hour.<span id="session-count-pill">{% if session.converted_count > 0 %} {{ session.converted_count }} converted this session.{% endif %}</span></p>
-  <button type="button"
-          id="how-it-works-btn"
-          hx-get="/info"
-          hx-target="#info-body"
-          hx-swap="innerHTML"
-          class="min-h-[44px] font-semibold text-[var(--ink)] underline hover:text-[var(--accent)]">
-    How it works
-  </button>
-</footer>
+    <label id="drop-tray" for="picker" class="tray">
+      <span class="drop-square flex items-center justify-center shadow-[var(--shadow-sm)]" aria-hidden="true">
+        {{ icon('upload', 22) }}
+      </span>
+      <span class="font-display text-[18px] font-bold">
+        <span class="dropzone-label-idle">Drop more files here</span>
+        <span class="dropzone-label-drag">Release to add</span>
+      </span>
+      <span class="btn-x-outline h-10 min-h-[40px] px-4 pointer-events-none text-[14px]">
+        or choose files
+      </span>
+      <span class="font-mono text-[12px] text-muted">
+        Up to {{ max_upload_mb }} MB per file
+      </span>
+    </label>
+  </div>
+</div>
 
 {% include 'partials/bulk_bar.html' %}
 {% endblock %}
@@ -122,23 +115,21 @@
 {% block scripts %}
 <script>
 (function(){
-var D=document,$=function(id){return D.getElementById(id)},qa=function(s,r){return(r||D).querySelectorAll(s)},qs=function(s,r){return(r||D).querySelector(s)},ga=function(e,k){return e.getAttribute(k)},on=function(t,ev,fn,c){t&&t.addEventListener(ev,fn,c)},tog=function(e,cls,v){e&&e.classList.toggle(cls,v)};
-var ws=$('workspace'),picker=$('picker'),uForm=$('upload-form'),cancelBtn=$('cancel-upload-btn'),dz=$('dropzone'),slimDz=$('slim-dropzone'),intro=$('intro'),cats=$('category-tiles'),railT=$('left-rail-title'),listEl=$('file-list'),footer=$('footer-line'),infoM=$('info-modal'),howBtn=$('how-it-works-btn'),toast=$('toast-area'),modal=$('preview-modal'),mTitle=$('preview-modal-title'),mBody=$('preview-modal-body'),mDl=$('preview-modal-download'),mPrev=$('preview-prev'),mNext=$('preview-next');
-var drag=0,pendCat=null,wasBusy=false,doneT=null,toastT=null,lastCopy='',copyT=new WeakMap(),galItems=[],galIdx=-1;
-on(howBtn,'click',function(){pendCat=null;infoM&&infoM.showModal&&infoM.showModal();});
-on(cancelBtn,'click',function(){if(window.htmx&&uForm)htmx.trigger(uForm,'htmx:abort');if(picker)picker.value='';});
+var D=document,$=function(i){return D.getElementById(i)},qa=function(s,r){return(r||D).querySelectorAll(s)},qs=function(s,r){return(r||D).querySelector(s)},ga=function(e,k){return e.getAttribute(k)},on=function(t,ev,f,c){t&&t.addEventListener(ev,f,c)},tog=function(e,c,v){e&&e.classList.toggle(c,v)};
+var ws=$('workspace'),picker=$('picker'),uForm=$('upload-form'),dz=$('dropzone'),slimDz=$('slim-dropzone'),tray=$('drop-tray'),intro=$('intro'),cats=$('category-tiles'),colEl=$('file-column'),listEl=$('file-list'),footer=$('footer-line'),infoM=$('info-modal'),toast=$('toast-area'),modal=$('preview-modal'),mT=$('preview-modal-title'),mB=$('preview-modal-body'),mDl=$('preview-modal-download'),mP=$('preview-prev'),mN=$('preview-next');
+var drag=0,pendCat=null,wasBusy=0,doneT=0,toastT=0,lastCopy='',copyT=new WeakMap(),gal=[],gi=-1;
+on($('cancel-upload-btn'),'click',function(){window.htmx&&uForm&&htmx.trigger(uForm,'htmx:abort');if(picker)picker.value='';});
 function sync(){
 if(!listEl)return;
 var cards=qa('[data-job-id]',listEl),has=cards.length>0;
 cards.forEach(function(c,i){c.style.setProperty('--i',String(i));});
-tog(ws,'has-files',has);tog(listEl,'hidden',!has);tog(railT,'hidden',!has);
-tog(intro,'hidden',has);tog(cats,'hidden',has);
+tog(ws,'has-files',has);tog(colEl,'hidden',!has);tog(intro,'hidden',has);tog(cats,'hidden',has);
 if(dz){tog(dz,'hidden',has);tog(dz,'flex',!has);}
 if(slimDz){tog(slimDz,'hidden',!has);tog(slimDz,'flex',has);}
 var bulk=$('bulk-bar');tog(footer,'max-lg:hidden',!!(bulk&&!bulk.classList.contains('hidden')));
-var active=qa('[data-job-status="queued"],[data-job-status="running"]',listEl).length,done=qa('[data-job-status="done"]',listEl).length,busy=active>0;
+var act=qa('[data-job-status="queued"],[data-job-status="running"]',listEl).length,dn=qa('[data-job-status="done"]',listEl).length,busy=act>0;
 tog(D.body,'is-busy',busy);
-if(busy){clearTimeout(doneT);D.title='Converting '+Math.min(done+1,cards.length)+'/'+cards.length+'... - Converza';}
+if(busy){clearTimeout(doneT);D.title='Converting '+Math.min(dn+1,cards.length)+'/'+cards.length+'... - Converza';}
 else if(wasBusy){D.title='Done - Converza';doneT=setTimeout(function(){D.title='Converza';},3000);}
 wasBusy=busy;
 }
@@ -147,12 +138,12 @@ if(!picker||!fs||!fs.length)return;
 try{var dt=new DataTransfer();for(var i=0;i<fs.length;i++)dt.items.add(fs[i]);picker.files=dt.files;}catch(e){picker.files=fs;}
 picker.dispatchEvent(new Event('change',{bubbles:true}));
 }
-function setDrag(v){tog(dz,'dropzone-drag-over',v);tog(slimDz,'dropzone-drag-over',v);}
+function setDrag(v){[dz,slimDz,tray].forEach(function(e){tog(e,'dropzone-drag-over',v);});}
 function hasFiles(e){var t=e.dataTransfer&&e.dataTransfer.types;return!!t&&[].indexOf.call(t,'Files')!==-1;}
-on(window,'dragenter',function(e){if(hasFiles(e)){e.preventDefault();drag++;setDrag(true);}});
+on(window,'dragenter',function(e){if(hasFiles(e)){e.preventDefault();drag++;setDrag(1);}});
 on(window,'dragover',function(e){if(hasFiles(e)){e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='copy';}});
-on(window,'dragleave',function(e){if(hasFiles(e)&&(drag=Math.max(0,drag-1))===0)setDrag(false);});
-on(window,'drop',function(e){e.preventDefault();drag=0;setDrag(false);var f=e.dataTransfer&&e.dataTransfer.files;if(f&&f.length)queueFiles(f);});
+on(window,'dragleave',function(e){if(hasFiles(e)&&(drag=Math.max(0,drag-1))===0)setDrag(0);});
+on(window,'drop',function(e){e.preventDefault();drag=0;setDrag(0);var f=e.dataTransfer&&e.dataTransfer.files;f&&f.length&&queueFiles(f);});
 on(D,'paste',function(e){if(e.target&&e.target.matches&&e.target.matches('input,textarea,select'))return;var f=e.clipboardData&&e.clipboardData.files;if(f&&f.length){e.preventDefault();queueFiles(f);}});
 on(D,'change',function(e){
 var r=e.target;if(!r||!r.matches||!r.matches('input[type="radio"][name="target"]'))return;
@@ -162,61 +153,53 @@ qa('[data-target-badge]',c).forEach(function(b){b.textContent=lb;});
 if(btn)btn.textContent='Convert to '+lb;
 });
 on(D,'input',function(e){var r=e.target;if(r&&r.matches&&r.matches('input[type="range"][data-range-output]')){var o=$(ga(r,'data-range-output'));if(o)o.textContent=r.value;}});
-function showModalSlide(el){
+function showSlide(el){
 var src=ga(el,'data-enlarge-src'),kind=ga(el,'data-enlarge-kind'),title=ga(el,'data-enlarge-title')||'Preview',dl=ga(el,'data-enlarge-download')||'#';
-if(mTitle)mTitle.textContent=title;if(mDl)mDl.href=dl;mBody.innerHTML='';
+if(mT)mT.textContent=title;if(mDl)mDl.href=dl;mB.innerHTML='';
 var n=D.createElement(kind==='html'?'iframe':'img');n.src=src;
 if(kind==='html'){n.setAttribute('sandbox','');n.title=title;n.className='h-[76dvh] w-full rounded-[6px] border-2 border-[var(--line)] bg-white';}
 else{n.alt=title;n.className='max-h-[78dvh] w-auto max-w-full rounded-[6px] border-2 border-[var(--line)] object-contain';}
-mBody.appendChild(n);
+mB.appendChild(n);
 }
 function openLightbox(el){
-if(!modal||!mBody)return;
-var grid=el.closest('.page-grid');
-galItems=grid?Array.prototype.slice.call(qa('[data-enlarge-src]',grid)):[];
-galIdx=galItems.indexOf(el);
-var multi=galItems.length>1;
-tog(mPrev,'hidden',!multi);tog(mNext,'hidden',!multi);
-showModalSlide(el);
-if(!modal.open&&modal.showModal)modal.showModal();
+if(!modal||!mB)return;
+var g=el.closest('.page-grid');gal=g?[].slice.call(qa('[data-enlarge-src]',g)):[];gi=gal.indexOf(el);
+var multi=gal.length>1;tog(mP,'hidden',!multi);tog(mN,'hidden',!multi);
+showSlide(el);if(!modal.open&&modal.showModal)modal.showModal();
 }
-function stepGallery(dir){
-if(galItems.length<2||galIdx<0)return;
-galIdx=(galIdx+dir+galItems.length)%galItems.length;
-showModalSlide(galItems[galIdx]);
-}
-on(mPrev,'click',function(){stepGallery(-1);});
-on(mNext,'click',function(){stepGallery(1);});
-on(D,'keydown',function(e){if(!modal||!modal.open)return;if(e.key==='ArrowLeft'){e.preventDefault();stepGallery(-1);}else if(e.key==='ArrowRight'){e.preventDefault();stepGallery(1);}});
-on(modal,'close',function(){if(mBody)mBody.innerHTML='';galItems=[];galIdx=-1;});
+function stepGal(d){if(gal.length>1&&gi>=0){gi=(gi+d+gal.length)%gal.length;showSlide(gal[gi]);}}
+on(mP,'click',function(){stepGal(-1);});on(mN,'click',function(){stepGal(1);});
+on(D,'keydown',function(e){if(modal&&modal.open){if(e.key==='ArrowLeft'){e.preventDefault();stepGal(-1);}else if(e.key==='ArrowRight'){e.preventDefault();stepGal(1);}}});
+on(modal,'close',function(){if(mB)mB.innerHTML='';gal=[];gi=-1;});
 on(D,'click',function(e){
 var t=e.target&&e.target.closest?e.target:null;if(!t)return;
 var tile=t.closest('[data-open-cat]');
 if(tile&&infoM&&infoM.showModal){pendCat=ga(tile,'data-open-cat');infoM.showModal();return;}
+if(t.closest('[data-open-info]')&&infoM&&infoM.showModal){pendCat=null;infoM.showModal();return;}
+if(t.closest('#clear-all-btn')&&listEl){
+if(qa('[data-job-status="queued"],[data-job-status="running"]',listEl).length&&!confirm('Conversion in progress. Clear all files?'))return;
+window.htmx&&htmx.ajax('POST','/jobs/clear',{swap:'none'});return;
+}
 if(t.closest('[data-convert-all]')&&listEl){
 var p={},n=0;
 qa('[data-job-id]',listEl).forEach(function(c){
 var st=ga(c,'data-job-status');if(st!=='uploaded'&&st!=='error')return;
 var jid=ga(c,'data-job-id'),ch=qs('input[type="radio"][name="target"]:checked',c);if(!ch)return;
-p['target_'+jid]=ch.value;
-qa('[data-opt-name]',c).forEach(function(el){if(el.value)p['opt_'+jid+'_'+ga(el,'data-opt-name')]=el.value;});
-n++;
+p['target_'+jid]=ch.value;qa('[data-opt-name]',c).forEach(function(el){if(el.value)p['opt_'+jid+'_'+ga(el,'data-opt-name')]=el.value;});n++;
 });
-if(n&&window.htmx)htmx.ajax('POST','/convert-all',{values:p,swap:'none'});
-return;
+n&&window.htmx&&htmx.ajax('POST','/convert-all',{values:p,swap:'none'});return;
 }
 var pv=t.closest('[data-enlarge-src]');if(pv){openLightbox(pv);return;}
 var cl=t.closest('[data-close-preview]');if(cl){var b=$(ga(cl,'data-close-preview'));if(b)b.innerHTML='';}
 });
 function celebrate(c){
-if(!c||!c.hasAttribute('data-celebrate'))return;
-c.removeAttribute('data-celebrate');
+if(!c||!c.hasAttribute('data-celebrate'))return;c.removeAttribute('data-celebrate');
 if(!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)&&navigator.vibrate)navigator.vibrate(25);
 }
 function legacyCopy(txt){
 var prev=D.activeElement,ta=D.createElement('textarea');ta.value=txt;ta.setAttribute('readonly','');
 ta.style.cssText='position:fixed;inset-block-start:0;opacity:0';D.body.appendChild(ta);ta.select();
-try{return D.execCommand('copy');}finally{ta.remove();if(prev&&prev.focus)prev.focus({preventScroll:true});}
+try{return D.execCommand('copy');}finally{ta.remove();prev&&prev.focus&&prev.focus({preventScroll:true});}
 }
 function reportCopy(b,ok){
 var tip=b.nextElementSibling,msg=ok?'Copied':'Copy failed';clearTimeout(copyT.get(b));
@@ -227,11 +210,11 @@ copyT.set(b,setTimeout(function(){b.removeAttribute('data-copied');b.removeAttri
 }
 async function doCopy(b,tg){
 var txt=tg?(tg.innerText||tg.textContent||'').trim():'';if(!txt)return;
-try{if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(txt);else if(!legacyCopy(txt))throw 0;reportCopy(b,true);}
-catch(e){try{if(legacyCopy(txt)){reportCopy(b,true);return;}}catch(err){}reportCopy(b,false);}
+try{if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(txt);else if(!legacyCopy(txt))throw 0;reportCopy(b,1);}
+catch(e){try{if(legacyCopy(txt)){reportCopy(b,1);return;}}catch(err){}reportCopy(b,0);}
 }
-if('CommandEvent'in window)on(D,'command',function(e){if(e.command&&e.command.indexOf('--copy')===0)doCopy(e.source,e.target);},true);
-else on(D,'click',function(e){if(e.defaultPrevented)return;var b=e.target&&e.target.closest&&e.target.closest('button[command^="--copy"]');if(b){var tg=$(ga(b,'commandfor'));if(tg)doCopy(b,tg);}});
+if('CommandEvent'in window)on(D,'command',function(e){e.command&&e.command.indexOf('--copy')===0&&doCopy(e.source,e.target);},true);
+else on(D,'click',function(e){if(!e.defaultPrevented){var b=e.target&&e.target.closest&&e.target.closest('button[command^="--copy"]');if(b){var tg=$(ga(b,'commandfor'));tg&&doCopy(b,tg);}}});
 function autoToast(){
 if(!toast)return;var ts=qa('[data-auto-toast]',toast);
 for(var i=0;i<ts.length-1;i++)ts[i].remove();
@@ -240,7 +223,7 @@ if(ts.length){clearTimeout(toastT);toastT=setTimeout(function(){if(toast)toast.i
 on(D.body,'htmx:beforeSwap',function(e){
 var d=e.detail;
 if(d&&d.xhr&&d.xhr.status===413&&toast){toast.innerHTML=d.serverResponse||'';d.shouldSwap=false;autoToast();}
-if(d&&d.elt&&d.elt.matches&&d.elt.matches('[data-remove-job]')){var c=d.elt.closest('[data-job-id]');if(c)c.classList.add('card-removing');}
+if(d&&d.elt&&d.elt.matches&&d.elt.matches('[data-remove-job]')){var c=d.elt.closest('[data-job-id]');c&&c.classList.add('card-removing');}
 });
 on(D.body,'htmx:afterRequest',function(e){if(e.detail&&e.detail.elt&&e.detail.elt.id==='upload-form'&&picker)picker.value='';});
 on(D.body,'htmx:afterSettle',function(e){

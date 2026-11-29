@@ -10,16 +10,10 @@
 </div>
 
 {% if oob %}
-<div id="desktop-bulk" hx-swap-oob="true" class="hidden lg:block space-y-3">
-  {% set desktop = True %}
-  {% include 'partials/_bulk_inner.html' %}
-</div>
+  {% include 'partials/queue_panel.html' %}
 {% if bulk.session is defined %}
-<span id="session-count-pill" hx-swap-oob="true">
+<span id="session-count-pill" hx-swap-oob="true" class="lg:hidden">
   {%- if bulk.session.converted_count > 0 %} {{ bulk.session.converted_count }} converted this session.{% endif -%}
 </span>
-<p id="desktop-session" hx-swap-oob="true" class="hidden lg:block font-mono text-[13px] text-muted tabular-nums">
-  {%- if bulk.session.converted_count > 0 -%}{{ bulk.session.converted_count }} converted this session{%- endif -%}
-</p>
 {% endif %}
 {% endif %}

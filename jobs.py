@@ -97,6 +97,7 @@ def create_job(orig_name: str, category: str, ext: str, size: int = 0) -> tuple[
         'eta_seconds': None,
         'celebrated': False,
         'done_headline': None,
+        'details_line': None,
     }
     with LOCK:
         JOBS[job_id] = record
@@ -109,6 +110,13 @@ def set_size(job_id: str, size: int) -> None:
     with LOCK:
         if job_id in JOBS:
             JOBS[job_id]['size'] = size
+
+
+def set_details(job_id: str, details_line: str | None) -> None:
+    """Cache probed file metadata summary for an uploaded job."""
+    with LOCK:
+        if job_id in JOBS:
+            JOBS[job_id]['details_line'] = details_line
 
 
 def get_job(job_id: str) -> dict | None:
@@ -144,6 +152,14 @@ def delete_job(job_id: str, *, allow_active: bool = False) -> tuple[bool, str | 
     shutil.rmtree(UPLOAD_DIR / job_id, ignore_errors=True)
     shutil.rmtree(OUTPUT_DIR / job_id, ignore_errors=True)
     return True, None
+
+
+def clear_all_jobs() -> None:
+    """Cancel any active jobs and remove every job and its temporary files."""
+    for j in list_jobs():
+        if j['status'] in ('queued', 'running'):
+            cancel_job(j['id'])
+        delete_job(j['id'], allow_active=True)
 
 
 def _clear_job_outputs(job_id: str) -> None:

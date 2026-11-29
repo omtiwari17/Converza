@@ -1,0 +1,89 @@
+{% from '_icons.html' import icon -%}
+<div id="queue-panel"
+     {% if oob %}hx-swap-oob="true"{% endif %}
+     class="card-x hidden lg:block space-y-3 p-4">
+  <p class="font-mono text-[12px] font-bold uppercase tracking-wider text-muted">Queue</p>
+
+  <dl class="space-y-1.5 font-mono text-[13px] tabular-nums">
+    <div class="flex items-center justify-between">
+      <dt class="text-muted">Ready</dt>
+      <dd class="font-bold">{{ bulk.ready_count }}</dd>
+    </div>
+    <div class="flex items-center justify-between">
+      <dt class="text-muted">Converting</dt>
+      <dd class="font-bold">{{ bulk.active_count }}</dd>
+    </div>
+    <div class="flex items-center justify-between">
+      <dt class="text-muted">Done</dt>
+      <dd class="font-bold text-success">{{ bulk.done_count }}</dd>
+    </div>
+    <div class="flex items-center justify-between">
+      <dt class="text-muted">Failed</dt>
+      <dd class="font-bold {% if bulk.error_count > 0 %}text-error{% endif %}">{{ bulk.error_count }}</dd>
+    </div>
+  </dl>
+
+  <div class="border-t-2 border-[var(--line)] pt-2.5 flex items-center justify-between font-mono text-[13px] tabular-nums">
+    <span class="text-muted">Total size</span>
+    <span class="font-bold">{{ bulk.total_size_str }}</span>
+  </div>
+
+  <div class="space-y-2 pt-1">
+    {% if bulk.active_count > 0 %}
+    <div class="flex gap-1" aria-hidden="true">
+      {% for seg in bulk.segments %}
+      <span class="h-2 flex-1 rounded-[4px] border-2 border-[var(--line)] {% if seg == 'done' %}bg-success{% elif seg == 'active' %}bg-primary{% else %}bg-[var(--bg)]{% endif %}"></span>
+      {% endfor %}
+    </div>
+    <button type="button" disabled class="btn-x-flat h-11 min-h-[44px] w-full text-[15px]">
+      {{ icon('loader', 16, 'motion-safe:animate-spin') }}
+      <span>Converting {{ bulk.converting_index }} of {{ bulk.total }}</span>
+    </button>
+    {% else %}
+    <button type="button"
+            data-convert-all
+            {% if bulk.ready_count == 0 %}disabled{% endif %}
+            class="btn-x h-11 min-h-[44px] w-full text-[15px]">
+      Convert all ({{ bulk.ready_count }})
+    </button>
+    {% endif %}
+
+    {% if bulk.done_count >= 2 %}
+    <a href="/zip?ids={{ bulk.done_ids | join(',') }}"
+       class="btn-x-outline h-11 min-h-[44px] w-full text-[15px]">
+      {{ icon('download', 16) }}
+      <span>Download all (ZIP)</span>
+    </a>
+    {% else %}
+    <button type="button" disabled class="btn-x-outline h-11 min-h-[44px] w-full text-[15px]">
+      Download all (ZIP)
+    </button>
+    {% endif %}
+
+    <button type="button"
+            id="clear-all-btn"
+            {% if bulk.total == 0 %}disabled{% endif %}
+            class="h-10 min-h-[40px] w-full text-center font-mono text-[13px] font-semibold text-muted underline hover:text-[var(--ink)] disabled:opacity-40">
+      Clear all
+    </button>
+  </div>
+
+  <div class="border-t-2 border-[var(--line)] pt-2.5 space-y-0.5 text-[13px]">
+    <p class="text-muted">This session</p>
+    <p class="font-mono font-semibold tabular-nums">
+      {{ bulk.session.converted_count }} converted · {{ bulk.session_size_str }}
+    </p>
+  </div>
+
+  <div class="border-t-2 border-[var(--line)] pt-2.5">
+    <button type="button"
+            hx-get="/info"
+            hx-target="#info-body"
+            hx-swap="innerHTML"
+            data-open-info
+            class="flex w-full items-center justify-between py-1 text-left font-mono text-[13px] hover:text-[var(--accent)]">
+      <span>Engines</span>
+      <span class="font-bold">{{ bulk.engines_ready }} of {{ bulk.engines_total }} ready &gt;</span>
+    </button>
+  </div>
+</div>

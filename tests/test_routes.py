@@ -121,7 +121,8 @@ class RoutesTests(unittest.TestCase):
         self.assertIn('Turn any file into', html)
         self.assertIn('Drop files here, or choose them', html)
         self.assertIn('Up to 500 MB per file', html)
-        self.assertIn('id="desktop-bulk"', html)
+        self.assertIn('id="queue-panel"', html)
+        self.assertIn('id="drop-tray"', html)
         self.assertIn('id="workspace"', html)
         self.assertIn('/static/css/app.css', html)
         self.assertIn('/static/js/htmx.min.js', html)
@@ -638,6 +639,20 @@ class RoutesTests(unittest.TestCase):
         self.assertIn('taking too long', jobs.friendly_error_summary('timed out', timed_out=True).lower())
         self.assertIn('supported', jobs.friendly_error_summary('not authorized by security policy').lower())
         self.assertEqual(jobs.friendly_error_summary('boom'), 'Try a smaller file or another format.')
+
+    def test_clear_all_jobs_route(self):
+        j1, _ = jobs.create_job('a.pdf', 'pdf', 'pdf', size=100)
+        j2, _ = jobs.create_job('b.pdf', 'pdf', 'pdf', size=200)
+        self.assertEqual(len(jobs.list_jobs()), 2)
+
+        res = self.client.post('/jobs/clear')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        self.assertIn('id="file-list"', html)
+        self.assertIn('id="queue-panel"', html)
+        self.assertEqual(len(jobs.list_jobs()), 0)
+        self.assertFalse((config.UPLOAD_DIR / j1['id']).exists())
+        self.assertFalse((config.UPLOAD_DIR / j2['id']).exists())
 
 
 if __name__ == '__main__':

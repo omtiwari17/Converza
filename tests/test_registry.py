@@ -270,6 +270,27 @@ class RegistryTests(unittest.TestCase):
             self.assertIn('pipe:1', steps[0])
             self.assertIn('-nostats', steps[0])
 
+    def test_probe_file_details(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / 'note.txt'
+            doc.write_text('hello world from converza test', encoding='utf-8')
+            self.assertEqual(registry.probe_file_details('document', doc, 'txt'), '5 words')
+            self.assertIsNone(registry.probe_file_details('document', doc, 'docx'))
+
+            fake_tools = {k: None for k in registry.get_tools()}
+            fake_tools['ffprobe'] = '/usr/bin/ffprobe'
+            fake_tools['magick'] = '/usr/bin/magick'
+            with mock.patch('registry.get_tools', return_value=fake_tools):
+                with mock.patch('registry.subprocess.run') as mrun:
+                    mrun.return_value = mock.Mock(returncode=0, stdout='4032x3024\n')
+                    self.assertEqual(registry.probe_file_details('image', doc, 'jpg'), '4032 x 3024')
+
+                    mrun.return_value = mock.Mock(returncode=0, stdout='width=1920\nheight=1080\nduration=192.4\n')
+                    self.assertEqual(registry.probe_file_details('video', doc, 'mp4'), '1920x1080 · 03:12')
+
+                    mrun.return_value = mock.Mock(returncode=0, stdout='duration=225.0\nbit_rate=320000\n')
+                    self.assertEqual(registry.probe_file_details('audio', doc, 'mp3'), '03:45 · 320 kbps')
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

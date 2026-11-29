@@ -44,10 +44,10 @@ Converza is a lightweight, private, self-hosted web file converter (video, audio
 
 ## Completed Work
 - **Phases 1–6 & Features**: Core Flask/Waitress backend, tool/policy detection, `PDF → DOCX/HTML/MD/ODT/EPUB`, multi-page PDF single-page download (`Pages (N)`), inline previews + `<dialog>` lightbox, `Popen` cancellation, hardening (`CONVERZA_PASSWORD`, UUID & path guards).
-- **UI Rebuild v1–v3 (`CONVERZA_UI_SPEC.md`, `CONVERZA_UI_POLISH.md`, `CONVERZA_UI_V3.md`)**: Rebuilt with flat warm workshop identity (burnt-orange accent, 2px ink borders, hard offset shadows, `Bricolage Grotesque`), `1200px` responsive container with `1024px+` sticky `340px` left action panel (`#desktop-bulk`) + horizontal cards (`768px+`), desktop right-side `/info` drawer, inline multi-column PDF gallery + Prev/Next lightbox, hazard-stripe progress + live ffmpeg `%`, one-time `DONE` stamp, cached `160px` thumbnails (`/thumb/<id>`), and plain UI copy.
+- **UI Rebuild v1–v3.1 (`CONVERZA_UI_SPEC.md`, `CONVERZA_UI_POLISH.md`, `CONVERZA_UI_V3.md`, `CONVERZA_UI_V3_1_SPACE_FIX.md`)**: Built flat warm workshop identity, `1200px` responsive container with bottom-pinned footer, `1024px+` flush-top 2-zone split (`#queue-panel` with live counts, total size, Convert/Download/Clear all actions, session & Engines drawer button + `#file-column` with `96px` desktop thumbnails, upload-time metadata probing via `probe_file_details()`, and expanding `#drop-tray`), horizontal cards (`768px+`), desktop right-side `/info` drawer, inline multi-column PDF gallery + Prev/Next lightbox, hazard-stripe progress + live ffmpeg `%`, one-time `DONE` stamp, cached `160px` thumbnails (`/thumb/<id>`), and `47/47` passing unit tests.
 
 ## Current Work
-- UI v3 complete and verified (`45/45` tests); ready to push to `origin/main` and test on Termux.
+- UI v3.1 layout & metadata probe updates complete and verified (`47/47` tests); pushed to `origin/main` and ready to pull/test on Termux.
 
 ## Pending Tasks
 - Pull on Termux phone (`git pull`), verify `magick -version` after `pkg upgrade -y`, and verify live mobile UX + 30-minute screen-off stability.

@@ -53,9 +53,24 @@
       </div>
     </header>
 
-    <main class="container-x flex-1 pb-24 lg:pb-8 pt-6">
+    <main class="container-x flex-1 pb-24 pt-6 lg:pb-6">
       {% block content %}{% endblock %}
     </main>
+
+    <footer id="footer-line" class="site-footer container-x mt-auto">
+      <div class="border-t-2 border-[var(--line)] py-4 flex flex-wrap items-center justify-between gap-2 text-[14px] text-muted">
+        <p>Files delete automatically after 1 hour.<span id="session-count-pill" class="lg:hidden">{% if session is defined and session.converted_count > 0 %} {{ session.converted_count }} converted this session.{% endif %}</span></p>
+        <button type="button"
+                id="how-it-works-btn"
+                hx-get="/info"
+                hx-target="#info-body"
+                hx-swap="innerHTML"
+                data-open-info
+                class="min-h-[44px] font-semibold text-[var(--ink)] underline hover:text-[var(--accent)]">
+          How it works
+        </button>
+      </div>
+    </footer>
   </div>
 
   <div id="toast-area" class="toast toast-top toast-center md:toast-end z-50" aria-live="polite"></div>
