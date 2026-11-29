@@ -55,8 +55,45 @@ def _find_bin(key: str, default_name: str) -> str:
     return str(registry.get_tools().get(key) or default_name)
 
 
-def sh(cmd: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
-    """Execute a subprocess safely (never shell=True) and raise ToolError on failure."""
+def _check_cancelled() -> None:
+    import jobs
+    if jobs.is_cancelled():
+        raise InterruptedError('Cancelled')
+
+
+def sh(cmd: list[str], timeout: int = 900) -> subprocess.CompletedProcess | None:
+    """Execute a subprocess safely (never shell=True), supporting live job cancellation."""
+    import jobs
+    jid = jobs.current_job_id()
+    if jid:
+        _check_cancelled()
+        proc: subprocess.Popen | None = None
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if not jobs.register_active_proc(proc, jid):
+                raise InterruptedError('Cancelled')
+            stdout, stderr = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            if proc is not None:
+                try:
+                    proc.kill()
+                    proc.communicate()
+                except OSError:
+                    pass
+            if jobs.is_cancelled(jid):
+                raise InterruptedError('Cancelled')
+            raise ToolError('Timed out. Try a smaller file.')
+        except OSError as e:
+            raise ToolError(str(e) or 'Required tool could not be started.')
+        finally:
+            jobs.unregister_active_proc(jid)
+
+        _check_cancelled()
+        if proc.returncode != 0:
+            err = (stderr or b'').decode(errors='ignore').strip()
+            raise ToolError(err[-300:] if err else 'Tool failed')
+        return None
+
     try:
         return subprocess.run(cmd, check=True, timeout=timeout, capture_output=True)
     except subprocess.TimeoutExpired:
@@ -115,6 +152,7 @@ def image_to_target(src: str | Path, out: str | Path, target_bytes: int) -> tupl
     for _ in range(6):
         lo, hi, best = 5, 95, None
         while lo <= hi:
+            _check_cancelled()
             q = (lo + hi) // 2
             _encode_jpg_at(magick, src_spec, out_p, scale, q)
             if size(out_p) <= target_bytes:
@@ -181,6 +219,7 @@ def compress_pdf(src: str | Path, out_dir: Path, opts: dict) -> tuple[Path, str]
     if opts.get('target_kb'):
         target = int(opts['target_kb']) * 1024
         for setting, dpi in [('/printer', None), ('/ebook', None), ('/screen', None), ('/screen', 60), ('/screen', 45)]:
+            _check_cancelled()
             gs_pdf(src, out, setting, dpi)
             if size(out) <= target:
                 return keep_smaller(src, out)
@@ -375,6 +414,7 @@ def ocr_to_text(src: str | Path, out_dir: Path, category: str, lang: str = 'eng'
             raise ToolError('No pages could be rendered from this PDF.')
         chunks: list[str] = []
         for idx, img_p in enumerate(rendered, start=1):
+            _check_cancelled()
             txt_base = tmp / f'ocr_{idx}'
             sh([tesseract, str(img_p), str(txt_base), '-l', lang], 120)
             txt_file = txt_base.with_suffix('.txt')

@@ -30,6 +30,46 @@ _ACTIVE_PROCS: dict[str, subprocess.Popen] = {}
 _CANCELLED_JOBS: set[str] = set()
 _CLEANUP_STARTED = False
 _CLEANUP_LOCK = threading.Lock()
+_CURRENT_JOB = threading.local()
+
+
+def current_job_id() -> str | None:
+    """Return the active job_id bound to the current worker thread, if any."""
+    return getattr(_CURRENT_JOB, 'id', None)
+
+
+def is_cancelled(job_id: str | None = None) -> bool:
+    """Return True if job_id (or current thread's job) has been cancelled."""
+    jid = job_id or current_job_id()
+    if not jid:
+        return False
+    with LOCK:
+        return jid in _CANCELLED_JOBS
+
+
+def register_active_proc(proc: subprocess.Popen, job_id: str | None = None) -> bool:
+    """Register running Popen for cancellation; terminate immediately if already cancelled."""
+    jid = job_id or current_job_id()
+    if not jid:
+        return True
+    with LOCK:
+        if jid in _CANCELLED_JOBS:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+            return False
+        _ACTIVE_PROCS[jid] = proc
+        return True
+
+
+def unregister_active_proc(job_id: str | None = None) -> None:
+    """Clear the active subprocess reference for job_id."""
+    jid = job_id or current_job_id()
+    if not jid:
+        return
+    with LOCK:
+        _ACTIVE_PROCS.pop(jid, None)
 
 
 def session_stats() -> dict[str, int]:
@@ -489,8 +529,7 @@ def cancel_job(job_id: str) -> tuple[dict | None, str | None]:
             return dict(job), 'not_active'
         _CANCELLED_JOBS.add(job_id)
         proc = _ACTIVE_PROCS.get(job_id)
-        if job['status'] == 'queued':
-            job.update(status='error', error='Cancelled', output=None)
+        job.update(status='error', error='Cancelled', output=None)
         snapshot = dict(job)
 
     if proc is not None:
@@ -547,6 +586,7 @@ def run_tool_job(job_id: str, fn) -> None:
         job['speed'] = None
         job['eta_seconds'] = None
 
+    _CURRENT_JOB.id = job_id
     try:
         out_path, note = fn()
         with LOCK:
@@ -582,6 +622,12 @@ def run_tool_job(job_id: str, fn) -> None:
                     note=note or None,
                     error=None,
                 )
+    except InterruptedError:
+        _clear_job_outputs(job_id)
+        with LOCK:
+            _CANCELLED_JOBS.discard(job_id)
+            if job_id in JOBS:
+                JOBS[job_id].update(status='error', error='Cancelled', output=None)
     except tools.ToolError as exc:
         _clear_job_outputs(job_id)
         with LOCK:
@@ -598,6 +644,9 @@ def run_tool_job(job_id: str, fn) -> None:
                     error='Something went wrong while processing this file.',
                     output=None,
                 )
+    finally:
+        unregister_active_proc(job_id)
+        _CURRENT_JOB.id = None
 
 
 def submit(

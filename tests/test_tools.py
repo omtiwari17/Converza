@@ -254,6 +254,38 @@ class ToolsAndActionsTests(unittest.TestCase):
             res = self.client.get(f"/jobs/{j_pdf['id']}").get_data(as_text=True)
             self.assertNotIn('data-action-btn="compress"', res)
 
+    def test_cancel_running_tool_job_terminates_process_and_updates_card_immediately(self):
+        import threading
+        started = threading.Event()
+        release = threading.Event()
+        fake_proc = mock.Mock()
+        fake_proc.returncode = -15
+
+        def _comm(timeout=None):
+            started.set()
+            release.wait(timeout=3)
+            return (b'', b'')
+
+        def _term():
+            release.set()
+
+        fake_proc.communicate.side_effect = _comm
+        fake_proc.terminate.side_effect = _term
+
+        fake_tools = {k: 'ok' for k in registry.get_tools()}
+        j, _ = jobs.create_job('scan.pdf', 'pdf', 'pdf', size=100)
+        with mock.patch('registry.get_tools', return_value=fake_tools), \
+             mock.patch('tools.subprocess.Popen', return_value=fake_proc):
+            jobs.submit(j['id'], lambda: tools.sh(['tesseract', 'in.png', 'out']), action='ocr', target='txt')
+            self.assertTrue(started.wait(timeout=2))
+
+            res = self.client.post(f"/jobs/{j['id']}/cancel")
+            self.assertEqual(res.status_code, 200)
+            html = res.get_data(as_text=True)
+            self.assertIn('data-job-status="error"', html)
+            self.assertIn('Conversion was cancelled.', html)
+            fake_proc.terminate.assert_called_once()
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

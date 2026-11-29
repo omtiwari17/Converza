@@ -618,11 +618,6 @@ dialog#preview-modal::backdrop {
     animation: swap 10s steps(1, end) infinite;
   }
 
-  body.is-busy .logo-arrows {
-    transform-origin: center;
-    animation: spin-slow 2.2s linear infinite;
-  }
-
   .stripes {
     animation: march 0.8s linear infinite;
   }
@@ -644,10 +639,6 @@ dialog#preview-modal::backdrop {
   60%, 76% { transform: translateY(-3.96em); }
   80%, 96% { transform: translateY(-5.28em); }
   100% { transform: translateY(-6.60em); }
-}
-
-@keyframes spin-slow {
-  to { transform: rotate(360deg); }
 }
 
 @keyframes march {
