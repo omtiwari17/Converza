@@ -213,7 +213,7 @@ class RoutesTests(unittest.TestCase):
 
         dl = self.client.get(f'/download/{job_id}')
         self.assertEqual(dl.status_code, 200)
-        self.assertIn('doc_with_spaces.txt', dl.headers.get('Content-Disposition', ''))
+        self.assertIn('doc with spaces.txt', dl.headers.get('Content-Disposition', ''))
         self.assertIn('Phase3 Live Test', dl.get_data(as_text=True))
         dl.close()
 
@@ -255,7 +255,7 @@ class RoutesTests(unittest.TestCase):
         self.assertEqual(final_out.name, 'out.zip')
         self.assertEqual(page_names, ['out-1.png', 'out-2.png'])
         with zipfile.ZipFile(final_out) as zf:
-            self.assertEqual(zf.namelist(), ['out-1.png', 'out-2.png'])
+            self.assertEqual(zf.namelist(), ['slides PAGE 1.png', 'slides PAGE 2.png'])
 
         with jobs.LOCK:
             jobs.JOBS[job['id']].update(
@@ -274,8 +274,35 @@ class RoutesTests(unittest.TestCase):
 
         p1 = self.client.get(f"/download/{job['id']}/page/1")
         self.assertEqual(p1.status_code, 200)
-        self.assertIn('slides_page_1.png', p1.headers.get('Content-Disposition', ''))
+        self.assertIn('slides PAGE 1.png', p1.headers.get('Content-Disposition', ''))
         p1.close()
+
+    def test_download_preserves_spaces_and_multipage_page_suffix(self):
+        job, _ = jobs.create_job('My Report 2026.pdf', 'pdf', 'pdf', size=100)
+        out_dir = config.OUTPUT_DIR / job['id']
+        (out_dir / 'out-1.jpg').write_bytes(b'jpg1')
+        (out_dir / 'out-2.jpg').write_bytes(b'jpg2')
+        final_out, page_names = jobs._finalize_output(job['id'], 'pdf', 'jpg', out_dir / 'out.jpg')
+        self.assertEqual(page_names, ['out-1.jpg', 'out-2.jpg'])
+        with zipfile.ZipFile(final_out) as zf:
+            self.assertEqual(
+                zf.namelist(),
+                ['My Report 2026 PAGE 1.jpg', 'My Report 2026 PAGE 2.jpg'],
+            )
+        with jobs.LOCK:
+            jobs.JOBS[job['id']]['status'] = 'done'
+            jobs.JOBS[job['id']]['output'] = str(final_out)
+            jobs.JOBS[job['id']]['pages'] = page_names
+        dl = self.client.get(f"/download/{job['id']}")
+        self.assertEqual(dl.status_code, 200)
+        self.assertIn('My Report 2026.zip', dl.headers.get('Content-Disposition', ''))
+        dl.close()
+        p2 = self.client.get(f"/download/{job['id']}/page/2")
+        self.assertEqual(p2.status_code, 200)
+        self.assertIn('My Report 2026 PAGE 2.jpg', p2.headers.get('Content-Disposition', ''))
+        p2.close()
+        self.assertEqual(jobs.safe_download_stem('../../evil:name*?.pdf'), 'evilname')
+        self.assertEqual(jobs.safe_download_stem('..'), 'converted')
 
         self.assertEqual(self.client.get(f"/download/{job['id']}/page/99").status_code, 404)
 

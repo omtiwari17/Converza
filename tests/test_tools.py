@@ -238,7 +238,7 @@ class ToolsAndActionsTests(unittest.TestCase):
             res = self.client.post('/combine', data={'kind': 'merge_pdf', 'ids': f"{j2['id']},{j1['id']}"})
             self.assertEqual(res.status_code, 200)
             html = res.get_data(as_text=True)
-            self.assertIn('second_merged.pdf', html)
+            self.assertIn('second merged.pdf', html)
             self.assertIn('data-job-status="done"', html)
             self.assertEqual(seen_paths, [p2.resolve(), p1.resolve()])
 

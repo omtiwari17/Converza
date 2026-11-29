@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -11,8 +12,6 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from werkzeug.utils import secure_filename
-
 from config import CONVERT_TIMEOUT, JOB_TTL_SECONDS, OUTPUT_DIR, UPLOAD_DIR
 import registry
 
@@ -22,6 +21,7 @@ _SESSION_BYTES = 0
 _THUMB_SEM = threading.Semaphore(1)
 _DONE_HEADLINES = ('Done',)
 _REAL_POPEN = subprocess.Popen
+_UNSAFE_FILENAME_RE = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*]')
 
 JOBS: dict[str, dict] = {}
 LOCK = threading.Lock()
@@ -31,6 +31,15 @@ _CANCELLED_JOBS: set[str] = set()
 _CLEANUP_STARTED = False
 _CLEANUP_LOCK = threading.Lock()
 _CURRENT_JOB = threading.local()
+
+
+def safe_download_stem(raw_name: str, fallback: str = 'converted') -> str:
+    """Return a safe filename stem preserving spaces and Unicode without adding underscores."""
+    normalized = (raw_name or '').replace('\\', '/').strip()
+    base = normalized.rsplit('/', 1)[-1]
+    stem = Path(base).stem if base else ''
+    cleaned = _UNSAFE_FILENAME_RE.sub('', stem).strip(' .')
+    return cleaned or fallback
 
 
 def current_job_id() -> str | None:
@@ -237,10 +246,12 @@ def _finalize_output(job_id: str, category: str, target: str, out_path: str | Pa
             raise RuntimeError('No pages were generated from PDF')
         if len(pages) == 1:
             return pages[0], []
+        job = get_job(job_id)
+        stem = safe_download_stem(job['name'] if job else '', fallback='page')
         zip_path = OUTPUT_DIR / job_id / 'out.zip'
         with zipfile.ZipFile(zip_path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
-            for page in pages:
-                zf.write(page, arcname=page.name)
+            for idx, page in enumerate(pages, start=1):
+                zf.write(page, arcname=f'{stem} PAGE {idx}{page.suffix}')
         return zip_path, [page.name for page in pages]
 
     final_path = Path(out_path)
@@ -789,12 +800,12 @@ def build_zip_archive(job_ids: list[str]) -> Path:
         if not out_path.is_file():
             raise FileNotFoundError(jid)
 
-        stem = secure_filename(Path(job['name']).stem) or 'converted'
+        stem = safe_download_stem(job['name'], fallback='converted')
         ext = out_path.suffix
         base_name = f'{stem}{ext}'
         count = seen_names.get(base_name, 0) + 1
         seen_names[base_name] = count
-        arcname = base_name if count == 1 else f'{stem}_{count}{ext}'
+        arcname = base_name if count == 1 else f'{stem} ({count}){ext}'
         entries.append((out_path, arcname))
 
     fd, tmp_name = tempfile.mkstemp(prefix='converza_', suffix='.zip')

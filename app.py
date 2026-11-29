@@ -10,7 +10,6 @@ import time
 from pathlib import Path
 
 from flask import Flask, Response, abort, render_template, request, send_file
-from werkzeug.utils import secure_filename
 
 from config import BASE, MAX_UPLOAD_MB, OUTPUT_DIR, UPLOAD_DIR, ensure_dirs
 import actions
@@ -525,17 +524,17 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
                 abort(404)
             src_paths.append(p)
             if idx == 0:
-                first_stem = secure_filename(Path(j['name']).stem) or 'combined'
+                first_stem = jobs.safe_download_stem(j['name'], fallback='combined')
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
             try:
                 if kind == 'merge_pdf':
                     out_pdf, note = tools.merge_pdfs(src_paths, tmp_dir)
-                    disp_name = f'{first_stem}_merged.pdf'
+                    disp_name = f'{first_stem} merged.pdf'
                 else:
                     out_pdf, note = tools.images_to_pdf(src_paths, tmp_dir, page=page)
-                    disp_name = f'{first_stem}_album.pdf'
+                    disp_name = f'{first_stem} album.pdf'
             except tools.ToolError as exc:
                 return Response(str(exc), status=400, mimetype='text/plain')
 
@@ -670,11 +669,11 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
             abort(404)
         if request.args.get('inline') == '1':
             return send_file(page_path, conditional=True)
-        stem = secure_filename(Path(job['name']).stem) or 'page'
+        stem = jobs.safe_download_stem(job['name'], fallback='page')
         return send_file(
             page_path,
             as_attachment=True,
-            download_name=f'{stem}_page_{page_num}{page_path.suffix}',
+            download_name=f'{stem} PAGE {page_num}{page_path.suffix}',
         )
 
     @application.delete('/jobs/<job_id>')
@@ -731,7 +730,7 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
         out_path = Path(job['output']).resolve()
         if not out_path.is_relative_to(OUTPUT_DIR.resolve()) or not out_path.is_file():
             abort(404)
-        stem = secure_filename(Path(job['name']).stem) or 'converted'
+        stem = jobs.safe_download_stem(job['name'], fallback='converted')
         return send_file(
             out_path,
             as_attachment=True,
