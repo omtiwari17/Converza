@@ -180,7 +180,7 @@ def compress_image(src: str | Path, out_dir: Path, ext: str, opts: dict) -> tupl
     cmd = [magick, src_spec, '-auto-orient', '-strip']
     if maxside:
         cmd += ['-resize', f'{maxside}x{maxside}>']
-    if clean_ext in ('jpg', 'webp'):
+    if clean_ext in ('jpg', 'webp', 'avif'):
         cmd += ['-quality', str(q)]
     if clean_ext == 'jpg':
         cmd += ['-sampling-factor', '4:2:0', '-interlace', 'Plane']

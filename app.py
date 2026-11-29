@@ -97,7 +97,7 @@ def _row_context(job: dict, *, consume_celebration: bool = False) -> dict:
             preview_kind = 'pages'
         elif ext in ('txt', 'md'):
             preview_kind = 'text'
-        elif ext in ('png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'):
+        elif ext in ('png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'bmp'):
             preview_kind = 'image'
         elif ext in ('mp3', 'wav', 'flac', 'ogg', 'm4a'):
             preview_kind = 'audio'

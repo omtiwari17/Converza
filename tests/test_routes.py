@@ -484,7 +484,17 @@ class RoutesTests(unittest.TestCase):
             self.assertEqual(res.status_code, 200)
             html = res.get_data(as_text=True)
             self.assertIn('value="jpg"', html)
+            self.assertIn('value="avif"', html)
             self.assertIn('checked', html)
+
+            avif_up = self.client.post(
+                '/upload',
+                data={'files': (io.BytesIO(b'fakeavif'), 'sample.avif')},
+                content_type='multipart/form-data',
+            )
+            self.assertEqual(avif_up.status_code, 200)
+            self.assertIn('sample', avif_up.get_data(as_text=True))
+            self.assertIn('.avif', avif_up.get_data(as_text=True))
 
     def test_index_renders_supported_formats_disclosure(self):
         res = self.client.get('/')

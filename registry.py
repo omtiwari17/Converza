@@ -9,7 +9,7 @@ from pathlib import Path
 CATEGORIES: dict[str, set[str]] = {
     'video': {'mp4', 'mkv', 'avi', 'mov', 'webm'},
     'audio': {'mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'},
-    'image': {'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tiff'},
+    'image': {'png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'bmp', 'tiff'},
     'document': {'md', 'html', 'docx', 'odt', 'epub', 'txt', 'rst'},
     'pdf': {'pdf'},
 }
@@ -17,7 +17,7 @@ CATEGORIES: dict[str, set[str]] = {
 TARGETS: dict[str, list[str]] = {
     'video': ['mp4', 'mkv', 'webm', 'gif', 'mp3', 'wav', 'm4a'],
     'audio': ['mp3', 'wav', 'flac', 'ogg', 'm4a'],
-    'image': ['png', 'jpg', 'webp', 'gif', 'bmp', 'tiff', 'pdf', 'ocr_txt'],
+    'image': ['png', 'jpg', 'webp', 'avif', 'gif', 'bmp', 'tiff', 'pdf', 'ocr_txt'],
     'document': ['md', 'html', 'docx', 'odt', 'epub', 'txt'],
     'pdf': ['png', 'jpg', 'txt', 'html', 'docx', 'md', 'odt', 'epub'],
 }
@@ -119,6 +119,23 @@ def _can_magick_write_pdf(magick_bin: str | None) -> bool:
         return False
 
 
+def _can_magick_avif(magick_bin: str | None) -> bool:
+    """Check whether ImageMagick has a working AVIF encoder/delegate."""
+    if not magick_bin:
+        return False
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            probe_avif = Path(tmp) / 'probe.avif'
+            res = subprocess.run(
+                [magick_bin, 'xc:white', '-resize', '2x2!', f'avif:{probe_avif}'],
+                capture_output=True,
+                timeout=10,
+            )
+            return res.returncode == 0 and probe_avif.is_file() and probe_avif.stat().st_size > 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _ocr_langs(tesseract_bin: str | None) -> list[str]:
     """Return installed Tesseract language codes (always including 'eng' fallback)."""
     if not tesseract_bin:
@@ -151,6 +168,7 @@ def get_tools() -> dict[str, str | bool | list[str] | None]:
         'ffprobe': shutil.which('ffprobe'),
         'magick': magick_bin,
         'magick_pdf': _can_magick_write_pdf(magick_bin),
+        'magick_avif': _can_magick_avif(magick_bin),
         'tesseract': tesseract_bin,
         'ocr_langs': _ocr_langs(tesseract_bin),
         'pandoc': shutil.which('pandoc'),
@@ -183,6 +201,8 @@ def is_target_available(category: str, target: str) -> bool:
             return bool(tools['tesseract'])
         if target == 'pdf':
             return bool(tools['magick']) and bool(tools['magick_pdf'])
+        if target == 'avif':
+            return bool(tools['magick']) and bool(tools.get('magick_avif'))
         return bool(tools['magick'])
     if category == 'document':
         return bool(tools['pandoc'])
@@ -553,7 +573,7 @@ def build_cmd(
         cmd = [magick, src_str]
         if width is not None:
             cmd.extend(['-resize', f'{width}x'])
-        if quality_str and target in ('jpg', 'webp'):
+        if quality_str and target in ('jpg', 'webp', 'avif'):
             cmd.extend(['-quality', quality_str])
         cmd.append(out)
         return cmd, out

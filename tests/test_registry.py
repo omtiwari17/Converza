@@ -18,6 +18,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(registry.detect_category('mp4'), 'video')
         self.assertEqual(registry.detect_category('.MP3'), 'audio')
         self.assertEqual(registry.detect_category('webp'), 'image')
+        self.assertEqual(registry.detect_category('.AVIF'), 'image')
         self.assertEqual(registry.detect_category('docx'), 'document')
         self.assertEqual(registry.detect_category('pdf'), 'pdf')
         self.assertIsNone(registry.detect_category('exe'))
@@ -112,6 +113,15 @@ class RegistryTests(unittest.TestCase):
         self.assertIn('-quality', cmd_i)
         self.assertIn('85', cmd_i)
 
+        cmd_a, out_a = registry.build_cmd(
+            'image', 'in.png', 'out', 'avif',
+            require_tool=False,
+            options={'image_quality': '80'},
+        )
+        self.assertEqual(out_a, 'out.avif')
+        self.assertIn('-quality', cmd_a)
+        self.assertIn('80', cmd_a)
+
         cmd_o, _ = registry.build_cmd(
             'image', 'in.png', 'out', 'ocr_txt',
             require_tool=False,
@@ -140,6 +150,7 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(registry.default_target('pdf', 'pdf'), 'png')
             self.assertEqual(registry.default_target('image', 'png'), 'jpg')
             self.assertEqual(registry.default_target('image', 'jpg'), 'png')
+            self.assertEqual(registry.default_target('image', 'avif'), 'jpg')
 
     def test_pdf_to_html_and_docx_steps(self):
         steps_html, out_html = registry.build_steps('pdf', 'in.pdf', 'out', 'html', require_tool=False)
@@ -169,9 +180,13 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(registry.available_targets('video'), [])
             self.assertEqual(registry.available_targets('document'), [])
             self.assertNotIn('pdf', registry.available_targets('image'))
+            self.assertNotIn('avif', registry.available_targets('image'))
             self.assertIn('ocr_txt', registry.available_targets('image'))
             self.assertIn('webp', registry.available_targets('image'))
             self.assertEqual(registry.available_targets('pdf'), ['png', 'jpg'])
+
+            fake_tools['magick_avif'] = True
+            self.assertIn('avif', registry.available_targets('image'))
 
     def test_collect_multipage_outputs_natural_order(self):
         with tempfile.TemporaryDirectory() as tmp:
