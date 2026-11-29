@@ -158,6 +158,10 @@ def get_tools() -> dict[str, str | bool | list[str] | None]:
         'pdftotext': shutil.which('pdftotext'),
         'pdftohtml': shutil.which('pdftohtml'),
         'pdfinfo': shutil.which('pdfinfo'),
+        'pdfunite': shutil.which('pdfunite'),
+        'pdfseparate': shutil.which('pdfseparate'),
+        'pdfimages': shutil.which('pdfimages'),
+        'gs': shutil.which('gs'),
     }
 
 
@@ -227,6 +231,7 @@ def engine_statuses() -> list[dict[str, str | bool]]:
         {'name': 'ImageMagick (images)', 'ready': bool(tools['magick'])},
         {'name': 'Pandoc (documents)', 'ready': bool(tools['pandoc'])},
         {'name': 'Poppler (PDF)', 'ready': bool(tools['pdftoppm'] or tools['pdftotext'] or tools['pdftohtml'])},
+        {'name': 'Ghostscript (PDF compression)', 'ready': bool(tools.get('gs'))},
         {'name': 'Tesseract (OCR)', 'ready': bool(tools['tesseract'])},
     ]
 
@@ -254,6 +259,7 @@ def tool_versions() -> list[dict[str, str]]:
         ('ImageMagick', tools.get('magick'), ['-version']),
         ('Pandoc', tools.get('pandoc'), ['--version']),
         ('Poppler', tools.get('pdftoppm') or tools.get('pdftotext'), ['-v']),
+        ('Ghostscript', tools.get('gs'), ['--version']),
         ('Tesseract', tools.get('tesseract'), ['--version']),
     ]
     rows: list[dict[str, str]] = []
@@ -293,80 +299,6 @@ def _fmt_hms(seconds: float) -> str:
     return f'{hours:02d}:{mins:02d}:{secs:02d}' if hours else f'{mins:02d}:{secs:02d}'
 
 
-def probe_file_details(category: str, src: str | Path, ext: str = '') -> str | None:
-    """Run a fast <=5s metadata probe on an uploaded file; fail silently returning None."""
-    tools = get_tools()
-    src_str = str(src)
-    try:
-        if category == 'pdf':
-            pages = probe_pdf_pages(src)
-            if pages:
-                return f"{pages} page{'s' if pages != 1 else ''}"
-            return None
-
-        if category == 'image':
-            magick = tools.get('magick')
-            if not magick:
-                return None
-            res = subprocess.run(
-                [str(magick), 'identify', '-format', '%wx%h', f'{src_str}[0]'],
-                capture_output=True, text=True, timeout=5,
-            )
-            dims = (res.stdout or '').strip().splitlines()[0] if res.returncode == 0 and res.stdout.strip() else ''
-            if 'x' in dims:
-                w, h = dims.split('x', 1)
-                if w.isdigit() and h.isdigit():
-                    return f'{w} x {h}'
-            return None
-
-        if category in ('video', 'audio'):
-            ffprobe = tools.get('ffprobe')
-            if not ffprobe:
-                return None
-            cmd = [
-                str(ffprobe), '-v', 'error',
-                '-show_entries', 'format=duration,bit_rate' + (':stream=width,height' if category == 'video' else ''),
-                '-of', 'default=noprint_wrappers=1',
-                src_str,
-            ]
-            if category == 'video':
-                cmd = [
-                    str(ffprobe), '-v', 'error', '-select_streams', 'v:0',
-                    '-show_entries', 'stream=width,height:format=duration',
-                    '-of', 'default=noprint_wrappers=1', src_str,
-                ]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
-            if res.returncode != 0:
-                return None
-            kv: dict[str, str] = {}
-            for line in res.stdout.splitlines():
-                if '=' in line:
-                    k, v = line.split('=', 1)
-                    kv[k.strip()] = v.strip()
-            parts: list[str] = []
-            if category == 'video' and kv.get('width', '').isdigit() and kv.get('height', '').isdigit():
-                parts.append(f"{kv['width']}x{kv['height']}")
-            dur_val = kv.get('duration', '')
-            if dur_val and dur_val != 'N/A':
-                try:
-                    parts.append(_fmt_hms(float(dur_val)))
-                except ValueError:
-                    pass
-            if category == 'audio' and kv.get('bit_rate', '').isdigit():
-                kbps = max(1, round(int(kv['bit_rate']) / 1000))
-                parts.append(f'{kbps} kbps')
-            return ' · '.join(parts) if parts else None
-
-        if category == 'document' and ext.lower() in ('txt', 'md', 'html', 'htm', 'rst', 'csv'):
-            raw = Path(src).read_bytes()[:524288].decode('utf-8', errors='ignore')
-            words = len(raw.split())
-            if words > 0:
-                return f'{words:,} words'
-    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
-        return None
-    return None
-
-
 def probe_pdf_pages(src: str | Path) -> int | None:
     """Return PDF page count using pdfinfo, or None if unavailable."""
     pdfinfo = get_tools().get('pdfinfo')
@@ -389,28 +321,23 @@ def probe_pdf_pages(src: str | Path) -> int | None:
     return None
 
 
-def _fmt_hms(seconds: float) -> str:
-    total = max(0, int(round(seconds)))
-    hours, rem = divmod(total, 3600)
-    mins, secs = divmod(rem, 60)
-    return f'{hours:02d}:{mins:02d}:{secs:02d}' if hours else f'{mins:02d}:{secs:02d}'
-
-
-def probe_file_details(category: str, src: str | Path, ext: str = '') -> str | None:
-    """Run a fast <=5s metadata probe on an uploaded file; fail silently returning None."""
+def probe_file_info(category: str, src: str | Path, ext: str = '') -> tuple[str | None, dict]:
+    """Run a fast <=5s metadata probe returning (display_line, structured_meta)."""
     tools = get_tools()
     src_str = str(src)
+    meta: dict = {}
     try:
         if category == 'pdf':
             pages = probe_pdf_pages(src)
             if pages:
-                return f"{pages} page{'s' if pages != 1 else ''}"
-            return None
+                meta['pages'] = pages
+                return f"{pages} page{'s' if pages != 1 else ''}", meta
+            return None, meta
 
         if category == 'image':
             magick = tools.get('magick')
             if not magick:
-                return None
+                return None, meta
             res = subprocess.run(
                 [str(magick), 'identify', '-format', '%wx%h', f'{src_str}[0]'],
                 capture_output=True, text=True, timeout=5,
@@ -419,28 +346,29 @@ def probe_file_details(category: str, src: str | Path, ext: str = '') -> str | N
             if 'x' in dims:
                 w, h = dims.split('x', 1)
                 if w.isdigit() and h.isdigit():
-                    return f'{w} x {h}'
-            return None
+                    meta.update(width=int(w), height=int(h))
+                    return f'{w} x {h}', meta
+            return None, meta
 
         if category in ('video', 'audio'):
             ffprobe = tools.get('ffprobe')
             if not ffprobe:
-                return None
-            cmd = [
-                str(ffprobe), '-v', 'error',
-                '-show_entries', 'format=duration,bit_rate' + (':stream=width,height' if category == 'video' else ''),
-                '-of', 'default=noprint_wrappers=1',
-                src_str,
-            ]
+                return None, meta
             if category == 'video':
                 cmd = [
                     str(ffprobe), '-v', 'error', '-select_streams', 'v:0',
                     '-show_entries', 'stream=width,height:format=duration',
                     '-of', 'default=noprint_wrappers=1', src_str,
                 ]
+            else:
+                cmd = [
+                    str(ffprobe), '-v', 'error',
+                    '-show_entries', 'format=duration,bit_rate',
+                    '-of', 'default=noprint_wrappers=1', src_str,
+                ]
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
             if res.returncode != 0:
-                return None
+                return None, meta
             kv: dict[str, str] = {}
             for line in res.stdout.splitlines():
                 if '=' in line:
@@ -448,26 +376,37 @@ def probe_file_details(category: str, src: str | Path, ext: str = '') -> str | N
                     kv[k.strip()] = v.strip()
             parts: list[str] = []
             if category == 'video' and kv.get('width', '').isdigit() and kv.get('height', '').isdigit():
+                meta.update(width=int(kv['width']), height=int(kv['height']))
                 parts.append(f"{kv['width']}x{kv['height']}")
             dur_val = kv.get('duration', '')
             if dur_val and dur_val != 'N/A':
                 try:
-                    parts.append(_fmt_hms(float(dur_val)))
+                    secs = float(dur_val)
+                    hms = _fmt_hms(secs)
+                    meta.update(duration=secs, duration_str=hms)
+                    parts.append(hms)
                 except ValueError:
                     pass
             if category == 'audio' and kv.get('bit_rate', '').isdigit():
                 kbps = max(1, round(int(kv['bit_rate']) / 1000))
+                meta['bit_rate_kbps'] = kbps
                 parts.append(f'{kbps} kbps')
-            return ' · '.join(parts) if parts else None
+            return (' · '.join(parts) if parts else None), meta
 
         if category == 'document' and ext.lower() in ('txt', 'md', 'html', 'htm', 'rst', 'csv'):
             raw = Path(src).read_bytes()[:524288].decode('utf-8', errors='ignore')
             words = len(raw.split())
             if words > 0:
-                return f'{words:,} words'
+                meta['words'] = words
+                return f'{words:,} words', meta
     except (OSError, subprocess.SubprocessError, ValueError, TypeError):
-        return None
-    return None
+        return None, meta
+    return None, meta
+
+
+def probe_file_details(category: str, src: str | Path, ext: str = '') -> str | None:
+    """Return a concise single-line metadata summary for an uploaded file."""
+    return probe_file_info(category, src, ext)[0]
 
 
 def build_thumb_cmd(category: str, src: str | Path, thumb_path: str | Path) -> tuple[list[str], str] | None:

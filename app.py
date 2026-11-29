@@ -5,6 +5,7 @@ import os
 import platform
 import re
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -12,8 +13,10 @@ from flask import Flask, Response, abort, render_template, request, send_file
 from werkzeug.utils import secure_filename
 
 from config import BASE, MAX_UPLOAD_MB, OUTPUT_DIR, UPLOAD_DIR, ensure_dirs
+import actions
 import jobs
 import registry
+import tools
 
 _CTRL_RE = re.compile(r'[\x00-\x1f\x7f]')
 
@@ -110,6 +113,35 @@ def _row_context(job: dict, *, consume_celebration: bool = False) -> dict:
     celebrate = bool(consume_celebration and is_done and jobs.mark_celebrated(job['id']))
     savings_label, savings_kind = _savings_badge(job)
     eta_val = job.get('eta_seconds')
+    in_size = job.get('size') or 0
+    out_size = job.get('output_size') or 0
+    saved_pct = round(((in_size - out_size) / in_size) * 100) if (is_done and out_size and in_size > out_size) else 0
+    actions_list = actions.available_actions(job['category'])
+    valid_ids = [a['id'] for a in actions_list]
+    active_action = job.get('action') or 'convert'
+    if active_action not in valid_ids:
+        active_action = 'convert'
+    note_txt = job.get('note') or ''
+    next_compress = (
+        actions.next_stronger_compress(job.get('opts') or {}, job['category'])
+        if is_done and active_action == 'compress' and 'already optimized' not in note_txt.lower()
+        else None
+    )
+    flow_target_label = None
+    if active_action == 'convert':
+        flow_target_label = registry.target_label(default_target) if default_target else '?'
+    elif active_action == 'compress':
+        opts = job.get('opts') or {}
+        flow_target_label = 'JPG' if (job['category'] == 'image' and opts.get('target_kb')) else job['ext'].upper()
+    elif active_action == 'ocr':
+        flow_target_label = 'TXT'
+    elif active_action == 'pdfimages':
+        flow_target_label = 'ZIP'
+    elif active_action == 'pages':
+        flow_target_label = 'ZIP' if ((job.get('opts') or {}).get('pages_mode') == 'split') else 'PDF'
+    else:
+        flow_target_label = job['ext'].upper()
+
     error_summary = (
         jobs.friendly_error_summary(job.get('error'), timed_out=(job.get('error') == 'Timed out'))
         if job['status'] == 'error'
@@ -129,6 +161,18 @@ def _row_context(job: dict, *, consume_celebration: bool = False) -> dict:
         'celebrate': celebrate,
         'savings_label': savings_label,
         'savings_kind': savings_kind,
+        'saved_pct': saved_pct,
+        'actions': actions_list,
+        'active_action': active_action,
+        'next_compress': next_compress,
+        'flow_target_label': flow_target_label,
+        'ocr_langs': registry.get_tools().get('ocr_langs') or ['eng'],
+        'compress_hints': actions.COMPRESS_HINTS,
+        'action_button_label': actions.action_button_label(
+            active_action,
+            job['category'],
+            registry.target_label(default_target) if default_target else '',
+        ),
         'error_summary': error_summary,
         'has_thumb': job['category'] in ('image', 'pdf', 'video'),
     }
@@ -143,6 +187,8 @@ def _bulk_context() -> dict:
     done_ids = [j['id'] for j in all_jobs if j['status'] == 'done']
     done_count = len(done_ids)
     error_count = sum(1 for j in all_jobs if j['status'] == 'error')
+    pdf_jobs = [{'id': j['id'], 'name': j['name'], 'ext': j['ext']} for j in all_jobs if j['category'] == 'pdf']
+    image_jobs = [{'id': j['id'], 'name': j['name'], 'ext': j['ext']} for j in all_jobs if j['category'] == 'image']
     total_size = sum(int(j.get('size') or 0) for j in all_jobs)
     engines = registry.engine_statuses()
     sess = jobs.session_stats()
@@ -167,6 +213,10 @@ def _bulk_context() -> dict:
         'segments': segments,
         'session': sess,
         'session_size_str': _format_size(sess['processed_bytes']),
+        'pdf_jobs': pdf_jobs,
+        'image_jobs': image_jobs,
+        'can_merge_pdf': actions.is_multi_available('merge_pdf') and len(pdf_jobs) >= 2,
+        'can_images_to_pdf': actions.is_multi_available('images_to_pdf') and len(image_jobs) >= 2,
     }
 
 
@@ -289,6 +339,11 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
     @application.get('/')
     def index():
         current_jobs = [_row_context(j) for j in jobs.list_jobs()]
+        quick_tools = [
+            qt for qt in actions.QUICK_TOOLS
+            if (qt['action'] in actions.MULTI_ACTIONS and actions.is_multi_available(qt['action']))
+            or actions.is_action_available(qt['category'], qt['action'])
+        ]
         return render_template(
             'index.html',
             max_upload_mb=MAX_UPLOAD_MB,
@@ -296,6 +351,7 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
             bulk=_bulk_context(),
             session=jobs.session_stats(),
             all_ready=registry.all_engines_ready(),
+            quick_tools=quick_tools,
         )
 
     @application.get('/info')
@@ -304,6 +360,7 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
             'partials/info.html',
             engines=registry.engine_statuses(),
             capabilities=_capabilities(),
+            tools_catalog=actions.action_tools_catalog(),
             phone=_phone_stats(),
             max_upload_mb=MAX_UPLOAD_MB,
         )
@@ -324,6 +381,7 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
         rows: list[dict] = []
         skipped: list[str] = []
         raw_files = [f for f in request.files.getlist('files') if (f.filename or '').strip()]
+        pref_action = request.form.get('preferred_action', '').strip()
 
         for storage in raw_files:
             display_name, ext = _parse_upload_name(storage.filename or '')
@@ -342,11 +400,15 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
                 jobs.delete_job(job['id'], allow_active=True)
                 abort(500)
             size = in_path.stat().st_size if in_path.is_file() else 0
-            details = registry.probe_file_details(category, in_path, ext)
+            details, meta = registry.probe_file_info(category, in_path, ext)
             jobs.set_size(job['id'], size)
-            jobs.set_details(job['id'], details)
+            jobs.set_details(job['id'], details, meta)
             job['size'] = size
             job['details_line'] = details
+            job['meta'] = meta
+            if pref_action and actions.is_action_available(category, pref_action):
+                jobs.set_action(job['id'], pref_action)
+                job['action'] = pref_action
             rows.append(_row_context(job))
 
         return render_template(
@@ -357,23 +419,50 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
             bulk=_bulk_context(),
         )
 
-    @application.post('/convert/<job_id>')
-    def convert(job_id: str):
+    def _execute_job_action(job_id: str, default_action: str = 'convert'):
         job = jobs.get_job(job_id) or abort(404)
-        target = request.form.get('target', '').strip()
-        if not registry.is_target_available(job['category'], target):
-            abort(400)
+        action = (request.form.get('action') or default_action).strip()
+        try:
+            validated = actions.validate_action(
+                job['category'], action, request.form, meta=job.get('meta')
+            )
+        except ValueError as exc:
+            return Response(str(exc), status=400, mimetype='text/plain')
 
         src = UPLOAD_DIR / job_id / f"in.{job['ext']}"
-        dst_base = OUTPUT_DIR / job_id / 'out'
-        try:
-            options = registry.validate_options(_extract_options(request.form))
-        except ValueError:
-            abort(400)
-        steps, out = registry.build_steps(
-            job['category'], src, dst_base, target, options=options, progress_pipe=True
-        )
-        updated, err = jobs.submit(job_id, steps, out, target)
+        out_dir = OUTPUT_DIR / job_id
+
+        if action == 'convert':
+            target = validated['target']
+            steps, out = registry.build_steps(
+                job['category'], src, out_dir / 'out', target,
+                options=validated['conv_opts'], progress_pipe=True,
+            )
+            updated, err = jobs.submit(job_id, steps, out, target)
+        else:
+            if action == 'compress':
+                target_badge = 'jpg' if (job['category'] == 'image' and validated.get('target_kb')) else job['ext']
+            elif action == 'ocr':
+                target_badge = 'txt'
+            elif action == 'pdfimages' or (action == 'pages' and validated.get('pages_mode') == 'split'):
+                target_badge = 'zip'
+            elif action == 'pages':
+                target_badge = 'pdf'
+            else:
+                target_badge = job['ext']
+
+            meta_snap = dict(job.get('meta') or {})
+            cat = job['category']
+            ext = job['ext']
+            opts_snap = dict(validated)
+
+            def _runner():
+                return tools.run_action(action, cat, src, out_dir, ext, opts_snap, meta_snap)
+
+            updated, err = jobs.submit(
+                job_id, _runner, target=target_badge, action=action, opts=opts_snap
+            )
+
         if err == 'not_found' or updated is None:
             abort(404)
         status_code = 409 if err == 'already_active' else 200
@@ -383,6 +472,84 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
             bulk=_bulk_context(),
             include_bulk_oob=True,
         ), status_code
+
+    @application.post('/convert/<job_id>')
+    def convert(job_id: str):
+        return _execute_job_action(job_id, default_action='convert')
+
+    @application.post('/run/<job_id>')
+    def run_action_route(job_id: str):
+        return _execute_job_action(job_id, default_action='convert')
+
+    @application.get('/panel/<job_id>')
+    def action_panel(job_id: str):
+        job = jobs.get_job(job_id) or abort(404)
+        req_action = (request.args.get('action') or 'convert').strip()
+        if req_action not in actions.ACTIONS or not actions.is_action_available(job['category'], req_action):
+            abort(400)
+        jobs.set_action(job_id, req_action)
+        job['action'] = req_action
+        ctx = _row_context(job)
+        return render_template('partials/action_panel.html', job=ctx)
+
+    @application.post('/combine')
+    def combine_route():
+        kind = (request.form.get('kind') or '').strip()
+        if kind not in actions.MULTI_ACTIONS or not actions.is_multi_available(kind):
+            abort(400)
+        page = (request.form.get('page') or 'a4').strip().lower()
+        if page not in ('a4', 'original'):
+            abort(400)
+
+        raw_ids = [s.strip() for s in (request.form.get('ids') or '').split(',') if s.strip()]
+        seen: set[str] = set()
+        ordered_ids: list[str] = []
+        for jid in raw_ids:
+            if jid not in seen:
+                seen.add(jid)
+                ordered_ids.append(jid)
+        if len(ordered_ids) < 2:
+            return Response('Select at least 2 files.', status=400, mimetype='text/plain')
+
+        expected_cat = 'pdf' if kind == 'merge_pdf' else 'image'
+        src_paths: list[Path] = []
+        first_stem = 'combined'
+        for idx, jid in enumerate(ordered_ids):
+            j = jobs.get_job(jid)
+            if j is None:
+                abort(404)
+            if j['category'] != expected_cat:
+                abort(400)
+            p = (UPLOAD_DIR / jid / f"in.{j['ext']}").resolve()
+            if not p.is_relative_to(UPLOAD_DIR.resolve()) or not p.is_file():
+                abort(404)
+            src_paths.append(p)
+            if idx == 0:
+                first_stem = secure_filename(Path(j['name']).stem) or 'combined'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            try:
+                if kind == 'merge_pdf':
+                    out_pdf, note = tools.merge_pdfs(src_paths, tmp_dir)
+                    disp_name = f'{first_stem}_merged.pdf'
+                else:
+                    out_pdf, note = tools.images_to_pdf(src_paths, tmp_dir, page=page)
+                    disp_name = f'{first_stem}_album.pdf'
+            except tools.ToolError as exc:
+                return Response(str(exc), status=400, mimetype='text/plain')
+
+            details, meta = registry.probe_file_info('pdf', out_pdf, 'pdf')
+            created = jobs.create_combined_job(
+                disp_name, out_pdf, note, kind,
+                details_line=details or note, meta=meta,
+            )
+
+        return render_template(
+            'partials/combine_response.html',
+            job=_row_context(created, consume_celebration=True),
+            bulk=_bulk_context(),
+        )
 
     @application.post('/convert-all')
     def convert_all():

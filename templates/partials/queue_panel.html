@@ -60,6 +60,17 @@
     </button>
     {% endif %}
 
+    {% if bulk.can_merge_pdf %}
+    <button type="button" data-open-combine="merge_pdf" class="btn-x-outline h-11 min-h-[44px] w-full text-[15px]">
+      Merge PDFs ({{ bulk.pdf_jobs | length }})
+    </button>
+    {% endif %}
+    {% if bulk.can_images_to_pdf %}
+    <button type="button" data-open-combine="images_to_pdf" class="btn-x-outline h-11 min-h-[44px] w-full text-[15px]">
+      Images to one PDF ({{ bulk.image_jobs | length }})
+    </button>
+    {% endif %}
+
     <button type="button"
             id="clear-all-btn"
             {% if bulk.total == 0 %}disabled{% endif %}

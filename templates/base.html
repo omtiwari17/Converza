@@ -126,6 +126,32 @@
     <div id="preview-modal-body" class="flex max-h-[82dvh] items-center justify-center overflow-auto bg-[var(--bg)] p-3 sm:p-4"></div>
   </dialog>
 
+  <dialog id="combine-modal"
+          closedby="any"
+          aria-labelledby="combine-modal-title"
+          class="m-auto w-[95vw] max-w-lg rounded-[10px] border-2 border-[var(--line)] bg-[var(--surface)] p-5 text-[var(--ink)] shadow-[var(--shadow)]">
+    <div class="mb-4 flex items-center justify-between gap-3 border-b-2 border-[var(--line)] pb-3">
+      <h2 id="combine-modal-title" class="font-display text-[18px] font-bold">Combine files</h2>
+      <form method="dialog">
+        <button type="submit" aria-label="Close" class="btn-x-flat h-10 min-h-[40px] w-10 min-w-[40px]">
+          {{ icon('x', 18) }}
+        </button>
+      </form>
+    </div>
+    <form id="combine-form" class="space-y-4">
+      <input type="hidden" id="combine-kind" name="kind" value="merge_pdf">
+      <div id="combine-list" class="space-y-2 max-h-72 overflow-y-auto"></div>
+      <div id="combine-page-row" class="hidden space-y-1.5">
+        <p class="font-mono text-[12px] font-semibold uppercase text-muted">Page size</p>
+        <div class="flex gap-2">
+          <label class="chip-x"><input type="radio" name="page" value="a4" checked class="sr-only">A4</label>
+          <label class="chip-x"><input type="radio" name="page" value="original" class="sr-only">Original</label>
+        </div>
+      </div>
+      <button type="submit" class="btn-x h-12 min-h-[48px] w-full text-[16px]">Create PDF</button>
+    </form>
+  </dialog>
+
   <script>
     (function(){
       var D=document,apply=function(s){var r=s==='dark'?'dark':'light';D.documentElement.setAttribute('data-theme',r==='dark'?'converza-dark':'converza-light');var m=D.querySelector('meta[name="color-scheme"]');if(m)m.content=r;};

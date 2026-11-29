@@ -41,6 +41,27 @@
   </div>
 </section>
 
+{% if tools_catalog %}
+<section class="space-y-2">
+  <h3 class="font-mono text-[12px] font-bold uppercase tracking-wide text-muted">Tools</h3>
+  <div class="space-y-2">
+    {% for grp in tools_catalog %}
+    <details name="tools-catalog" class="rounded-[8px] border-2 border-[var(--line)] bg-[var(--bg)] px-3">
+      <summary class="flex h-11 min-h-[44px] cursor-pointer items-center justify-between text-[14px] font-semibold">
+        <span>{% if grp.category == 'pdf' %}PDF{% else %}{{ grp.category | capitalize }}{% endif %} tools</span>
+        {{ icon('chevron-down', 18, 'chevron-icon text-muted') }}
+      </summary>
+      <div class="space-y-1 border-t-2 border-[var(--line)] pb-3 pt-2 font-mono text-[12px] text-muted">
+        {% for row in grp['items'] %}
+        <p>{{ row }}</p>
+        {% endfor %}
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <section class="space-y-2">
   <h3 class="font-mono text-[12px] font-bold uppercase tracking-wide text-muted">Supported formats</h3>
   <div class="space-y-2">
@@ -59,9 +80,12 @@
   </div>
 </section>
 
-<section class="space-y-1">
+<section class="space-y-1.5">
   <h3 class="font-mono text-[12px] font-bold uppercase tracking-wide text-muted">Known limits</h3>
-  <p class="text-[14px] text-muted">
-    No Office or Markdown to PDF, no mobi/azw3. Large videos are slow on a phone. Max {{ max_upload_mb }} MB per file.
-  </p>
+  <ul class="space-y-1 text-[13px] text-muted">
+    <li>Compression gains depend on the file; already compressed files shrink little. We never return a bigger file.</li>
+    <li>Target size for images always produces JPG.</li>
+    <li>Video compress, OCR, and large PDFs are slow on phones; one job at a time.</li>
+    <li>No Office or Markdown to PDF, no mobi/azw3, and no Word/Excel/PowerPoint compression. Max {{ max_upload_mb }} MB per file.</li>
+  </ul>
 </section>

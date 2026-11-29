@@ -496,6 +496,45 @@
   box-shadow: var(--shadow-sm);
 }
 
+/* Action mode switcher row inside cards */
+.card-modes {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 2px solid var(--line);
+  scrollbar-width: none;
+}
+.card-modes::-webkit-scrollbar { display: none; }
+
+.card-mode {
+  flex: 0 0 auto;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 10px;
+  font: 600 12px ui-monospace, "SF Mono", Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+}
+
+.card-mode:hover {
+  color: var(--ink);
+}
+
+.card-mode[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--accent);
+}
+
+.thumb-rot-90 { transform: rotate(90deg); }
+.thumb-rot-180 { transform: rotate(180deg); }
+.thumb-rot-270 { transform: rotate(270deg); }
+
 /* Select / Details / Helpers */
 .select-v3 {
   border: 2px solid var(--line);

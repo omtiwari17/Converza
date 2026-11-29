@@ -1,0 +1,265 @@
+{% from '_icons.html' import icon -%}
+{%- set active_target = job.target or job.default_target -%}
+{%- set is_locked = job.status in ('queued', 'running', 'done') -%}
+{%- set act = job.active_action or 'convert' -%}
+<input type="hidden" name="action" value="{{ act }}">
+
+{% if act == 'convert' %}
+  <fieldset {% if is_locked %}disabled{% endif %} class="space-y-2 {% if is_locked %}pointer-events-none opacity-50{% endif %}">
+    <legend class="font-mono text-[12px] font-semibold uppercase text-muted">Convert to</legend>
+    <div class="flex flex-wrap gap-2">
+      {% for t in job.targets %}
+      <div class="inline-flex">
+        <input type="radio"
+               id="t-{{ job.id }}-{{ t }}"
+               name="target"
+               value="{{ t }}"
+               data-target-label="{{ target_label(t) }}"
+               {% if t == active_target %}checked{% endif %}
+               class="chip-radio sr-only">
+        <label for="t-{{ job.id }}-{{ t }}" class="chip-x">
+          {{ target_label(t) }}
+        </label>
+      </div>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  {% if not is_locked %}
+  <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+    {% if job.category in ('video', 'audio', 'image') %}
+    <details class="flex-1 rounded-[8px] border-2 border-[var(--line)] bg-[var(--bg)] px-3">
+      <summary class="flex h-11 min-h-[44px] cursor-pointer items-center justify-between font-mono text-[13px] font-semibold uppercase">
+        <span>Options</span>
+        {{ icon('chevron-down', 18, 'chevron-icon text-muted') }}
+      </summary>
+      <div class="space-y-3 border-t-2 border-[var(--line)] pb-3 pt-3 text-[14px]">
+        {% if job.category == 'video' %}
+        <label class="flex flex-col gap-1.5">
+          <span class="font-mono text-[12px] text-muted uppercase">Size</span>
+          <select name="video_size" data-opt-name="video_size" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
+            <option value="">Original</option>
+            <option value="1080">1080p</option>
+            <option value="720">720p</option>
+            <option value="480">480p</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-mono text-[12px] text-muted uppercase">Quality</span>
+          <select name="video_quality" data-opt-name="video_quality" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
+            <option value="balanced">Balanced</option>
+            <option value="high">High</option>
+            <option value="small">Small</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-mono text-[12px] text-muted uppercase">Audio bitrate</span>
+          <select name="audio_bitrate" data-opt-name="audio_bitrate" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
+            <option value="192">192 kbps</option>
+            <option value="320">320 kbps</option>
+            <option value="128">128 kbps</option>
+          </select>
+        </label>
+        {% elif job.category == 'audio' %}
+        <label class="flex flex-col gap-1.5">
+          <span class="font-mono text-[12px] text-muted uppercase">Bitrate</span>
+          <select name="audio_bitrate" data-opt-name="audio_bitrate" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
+            <option value="192">192 kbps</option>
+            <option value="320">320 kbps</option>
+            <option value="128">128 kbps</option>
+          </select>
+        </label>
+        {% elif job.category == 'image' %}
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <label for="q-{{ job.id }}" class="font-mono text-[12px] text-muted uppercase">Quality</label>
+            <span id="q-val-{{ job.id }}" class="font-mono text-[13px] font-bold tabular-nums">85</span>
+          </div>
+          <input id="q-{{ job.id }}" type="range" name="image_quality" data-opt-name="image_quality" data-range-output="q-val-{{ job.id }}" min="60" max="100" value="85" class="range range-primary range-sm">
+        </div>
+        <label class="flex flex-col gap-1.5">
+          <span class="font-mono text-[12px] text-muted uppercase">Width</span>
+          <select name="image_width" data-opt-name="image_width" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
+            <option value="">Original</option>
+            <option value="1920">1920px</option>
+            <option value="1280">1280px</option>
+            <option value="800">800px</option>
+          </select>
+        </label>
+        {% endif %}
+      </div>
+    </details>
+    {% endif %}
+
+    <button type="submit" data-ready-btn class="btn-x h-12 min-h-[48px] w-full md:ml-auto md:w-auto md:min-w-[200px] px-5 text-[16px]">
+      Convert{% if active_target %} to {{ target_label(active_target) }}{% endif %}
+    </button>
+  </div>
+  {% endif %}
+
+{% elif not is_locked and act == 'compress' %}
+  <div class="space-y-3" data-compress-panel>
+    <div class="space-y-2">
+      <p class="font-mono text-[12px] font-semibold uppercase text-muted">Strength</p>
+      <div class="flex flex-wrap gap-2">
+        {% for key, label in [('light', 'Light'), ('balanced', 'Balanced'), ('strong', 'Strong')] %}
+        <div class="inline-flex">
+          <input type="radio" id="cp-{{ job.id }}-{{ key }}" name="preset" value="{{ key }}"
+                 data-hint="{{ job.compress_hints[key] }}"
+                 {% if key == 'balanced' %}checked{% endif %}
+                 class="chip-radio sr-only">
+          <label for="cp-{{ job.id }}-{{ key }}" class="chip-x">{{ label }}</label>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% if job.category in ('image', 'pdf') %}
+    <div class="space-y-2">
+      <p class="font-mono text-[12px] font-semibold uppercase text-muted">Or target size</p>
+      <div class="flex flex-wrap items-center gap-2">
+        {% for kb, lbl in [('50', '50 KB'), ('100', '100 KB'), ('200', '200 KB'), ('500', '500 KB'), ('1024', '1 MB')] %}
+        <button type="button" data-kb-chip="{{ kb }}" class="chip-x">{{ lbl }}</button>
+        {% endfor %}
+        <input type="number" name="target_kb" data-kb-input min="20" max="20000" placeholder="Custom KB"
+               aria-label="Custom target size in KB"
+               class="select-v3 h-10 w-28 px-2.5 font-mono text-[13px]">
+      </div>
+      {% if job.category == 'image' %}
+      <p class="font-mono text-[12px] text-muted">Target size saves as JPG.</p>
+      {% endif %}
+    </div>
+    {% elif job.category == 'video' %}
+    <p class="font-mono text-[12px] text-[var(--accent)] font-semibold">Heavy on a phone: it can take several minutes and warm the device.</p>
+    {% endif %}
+
+    <p data-compress-hint class="font-mono text-[12px] text-muted">{{ job.compress_hints['balanced'] }}</p>
+
+    <div class="flex justify-end">
+      <button type="submit" class="btn-x h-12 min-h-[48px] w-full md:w-auto md:min-w-[200px] px-5 text-[16px]">
+        {{ job.action_button_label }}
+      </button>
+    </div>
+  </div>
+
+{% elif not is_locked and act == 'resize' %}
+  <div class="space-y-3">
+    <div class="grid grid-cols-2 gap-3">
+      <label class="flex flex-col gap-1">
+        <span class="font-mono text-[12px] text-muted uppercase">Width (px)</span>
+        <input type="number" name="width" data-resize-w min="16" max="8000" placeholder="e.g. 1280"
+               class="select-v3 h-11 px-3 font-mono text-[14px]">
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="font-mono text-[12px] text-muted uppercase">Percent (%)</span>
+        <input type="number" name="percent" data-resize-p min="5" max="400" placeholder="e.g. 50"
+               class="select-v3 h-11 px-3 font-mono text-[14px]">
+      </label>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      {% for val, kind, lbl in [('1920', 'w', '1920px'), ('1280', 'w', '1280px'), ('800', 'w', '800px'), ('50', 'p', '50%')] %}
+      <button type="button" data-resize-chip="{{ val }}" data-resize-kind="{{ kind }}" class="chip-x">{{ lbl }}</button>
+      {% endfor %}
+    </div>
+    <div class="flex justify-end">
+      <button type="submit" class="btn-x h-12 min-h-[48px] w-full md:w-auto md:min-w-[200px] px-5 text-[16px]">Resize image</button>
+    </div>
+  </div>
+
+{% elif not is_locked and act == 'rotate' %}
+  <div class="space-y-3">
+    <p class="font-mono text-[12px] font-semibold uppercase text-muted">Rotation (clockwise)</p>
+    <div class="flex flex-wrap gap-2">
+      {% for deg in ('90', '180', '270') %}
+      <div class="inline-flex">
+        <input type="radio" id="rot-{{ job.id }}-{{ deg }}" name="deg" value="{{ deg }}" data-rotate-deg="{{ deg }}"
+               {% if deg == '90' %}checked{% endif %} class="chip-radio sr-only">
+        <label for="rot-{{ job.id }}-{{ deg }}" class="chip-x">{{ deg }}&deg;</label>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="flex justify-end">
+      <button type="submit" class="btn-x h-12 min-h-[48px] w-full md:w-auto md:min-w-[200px] px-5 text-[16px]">Rotate image</button>
+    </div>
+  </div>
+
+{% elif not is_locked and act == 'strip' %}
+  <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <p class="font-mono text-[13px] text-muted">Removes EXIF, GPS location, and tags.</p>
+    <button type="submit" class="btn-x h-12 min-h-[48px] w-full md:w-auto md:min-w-[200px] px-5 text-[16px]">Remove metadata</button>
+  </div>
+
+{% elif not is_locked and act == 'mute' %}
+  <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <p class="font-mono text-[13px] text-muted">Removes the audio track without re-encoding video.</p>
+    <button type="submit" class="btn-x h-12 min-h-[48px] w-full md:w-auto md:min-w-[200px] px-5 text-[16px]">Remove audio</button>
+  </div>
+
+{% elif not is_locked and act == 'pages' %}
+  <div class="space-y-3">
+    <label class="flex flex-col gap-1.5">
+      <span class="font-mono text-[12px] font-semibold uppercase text-muted">
+        Pages to keep{% if job.meta.pages %} ({{ job.meta.pages }} total){% endif %}
+      </span>
+      <input type="text" name="pages" placeholder="1-3,5"
+             class="select-v3 h-11 px-3 font-mono text-[15px]">
+    </label>
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <button type="submit" name="pages_mode" value="extract" class="btn-x h-12 min-h-[48px] flex-1 px-5 text-[16px]">
+        Extract pages
+      </button>
+      <button type="submit" name="pages_mode" value="split" class="btn-x-outline h-12 min-h-[48px] px-4 text-[15px]">
+        Split every page (ZIP)
+      </button>
+    </div>
+  </div>
+
+{% elif not is_locked and act == 'pdfimages' %}
+  <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <p class="font-mono text-[13px] text-muted">Saves embedded images from this PDF as a ZIP.</p>
+    <button type="submit" class="btn-x h-12 min-h-[48px] w-full md:w-auto md:min-w-[200px] px-5 text-[16px]">Extract images</button>
+  </div>
+
+{% elif not is_locked and act == 'ocr' %}
+  <div class="space-y-3">
+    <p class="font-mono text-[13px] text-muted">
+      Plain text from scanned pages{% if job.category == 'pdf' %} (slow on phones){% endif %}.
+    </p>
+    <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      {% if job.ocr_langs | length > 1 %}
+      <select name="ocr_lang" aria-label="OCR language" class="select select-v3 h-11 min-h-[44px] w-full md:w-44 text-[14px]">
+        {% for lang in job.ocr_langs %}
+        <option value="{{ lang }}" {% if lang == 'eng' %}selected{% endif %}>{{ lang }}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
+      <button type="submit" class="btn-x h-12 min-h-[48px] w-full md:ml-auto md:w-auto md:min-w-[200px] px-5 text-[16px]">Scan to text</button>
+    </div>
+  </div>
+
+{% elif not is_locked and act == 'trim' %}
+  <div class="space-y-3">
+    {% if job.meta.duration_str %}
+    <p class="font-mono text-[12px] text-muted">Duration: {{ job.meta.duration_str }}</p>
+    {% endif %}
+    <div class="grid grid-cols-2 gap-3">
+      <label class="flex flex-col gap-1">
+        <span class="font-mono text-[12px] text-muted uppercase">Start</span>
+        <input type="text" name="start" value="0:00" placeholder="0:00" required class="select-v3 h-11 px-3 font-mono text-[15px]">
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="font-mono text-[12px] text-muted uppercase">End</span>
+        <input type="text" name="end" value="{{ job.meta.duration_str or '' }}" placeholder="0:30" required class="select-v3 h-11 px-3 font-mono text-[15px]">
+      </label>
+    </div>
+    <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <label class="inline-flex cursor-pointer items-center gap-2 text-[14px]">
+        <input type="checkbox" name="precise" value="1" class="checkbox checkbox-sm rounded-[4px] border-2 border-[var(--line)]">
+        <span>Precise cut (slower)</span>
+      </label>
+      <button type="submit" class="btn-x h-12 min-h-[48px] w-full md:w-auto md:min-w-[200px] px-5 text-[16px]">
+        {{ job.action_button_label }}
+      </button>
+    </div>
+  </div>
+{% endif %}

@@ -1,11 +1,26 @@
 {% from '_icons.html' import icon -%}
+{%- set has_mobile_bar = bulk.visible or bulk.can_merge_pdf or bulk.can_images_to_pdf -%}
 <div id="bulk-bar"
      {% if oob %}hx-swap-oob="true"{% endif %}
-     class="{% if not bulk.visible %}hidden{% endif %} lg:hidden fixed inset-x-0 bottom-0 z-30 border-t-2 border-[var(--line)] bg-[var(--surface)] px-4 py-3"
+     class="{% if not has_mobile_bar %}hidden{% endif %} lg:hidden fixed inset-x-0 bottom-0 z-30 border-t-2 border-[var(--line)] bg-[var(--surface)] px-4 py-3"
      style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));">
   <div class="mx-auto max-w-[760px] space-y-2">
     {% set desktop = False %}
     {% include 'partials/_bulk_inner.html' %}
+    {% if bulk.can_merge_pdf or bulk.can_images_to_pdf %}
+    <div class="flex gap-2">
+      {% if bulk.can_merge_pdf %}
+      <button type="button" data-open-combine="merge_pdf" class="btn-x-outline h-10 min-h-[40px] flex-1 text-[14px]">
+        Merge PDFs ({{ bulk.pdf_jobs | length }})
+      </button>
+      {% endif %}
+      {% if bulk.can_images_to_pdf %}
+      <button type="button" data-open-combine="images_to_pdf" class="btn-x-outline h-10 min-h-[40px] flex-1 text-[14px]">
+        Images to PDF ({{ bulk.image_jobs | length }})
+      </button>
+      {% endif %}
+    </div>
+    {% endif %}
   </div>
 </div>
 

@@ -2,8 +2,10 @@
 {%- set is_locked = job.status in ('queued', 'running', 'done') -%}
 {%- set cat_class = 'cat-doc' if job.category == 'document' else 'cat-' ~ job.category -%}
 {%- set active_target = job.target or job.default_target -%}
+{%- set badge_target = job.flow_target_label or (target_label(active_target) if active_target else '?') -%}
 <article id="job-{{ job.id }}"
          data-job-id="{{ job.id }}"
+         data-job-name-text="{{ job.name }}"
          data-job-category="{{ job.category }}"
          data-job-status="{{ job.status }}"
          {% if job.celebrate %}data-celebrate="1"{% endif %}
@@ -38,8 +40,9 @@
            loading="lazy"
            width="96"
            height="96"
+           data-card-thumb
            onerror="this.remove()"
-           class="absolute inset-0 h-full w-full object-cover">
+           class="absolute inset-0 h-full w-full object-cover transition-transform duration-150">
       {% endif %}
     </div>
 
@@ -64,9 +67,7 @@
           <line x1="1" y1="6" x2="15" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
           <path d="M12 2.5L16.5 6L12 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
         </svg>
-        <span data-target-badge class="target-badge">
-          {{ target_label(active_target) if active_target else '?' }}
-        </span>
+        <span data-target-badge class="target-badge">{{ badge_target }}</span>
       </div>
 
       <button type="button"
@@ -89,119 +90,41 @@
       <line x1="1" y1="6" x2="15" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
       <path d="M12 2.5L16.5 6L12 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
     </svg>
-    <span data-target-badge class="target-badge">
-      {{ target_label(active_target) if active_target else '?' }}
-    </span>
+    <span data-target-badge class="target-badge">{{ badge_target }}</span>
   </div>
 
-  <!-- Row 2 & 3: Chips + Options + Actions -->
+  <!-- Action Mode Switcher (shown when >1 action available) -->
+  {% if job.actions | length > 1 %}
+  <div class="card-modes mt-3 {% if is_locked %}pointer-events-none opacity-50{% endif %}" role="group" aria-label="Actions for {{ job.name }}">
+    {% for act in job.actions %}
+    <button type="button"
+            data-action-btn="{{ act.id }}"
+            aria-pressed="{{ 'true' if act.id == job.active_action else 'false' }}"
+            {% if not is_locked %}
+            hx-get="/panel/{{ job.id }}?action={{ act.id }}"
+            hx-target="#panel-{{ job.id }}"
+            hx-swap="innerHTML"
+            {% else %}disabled{% endif %}
+            class="card-mode">
+      {{ act.short }}
+    </button>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- Form + Active Action Panel -->
   <form data-convert-form
-        hx-post="/convert/{{ job.id }}"
+        hx-post="/run/{{ job.id }}"
         hx-target="#job-{{ job.id }}"
         hx-swap="outerHTML"
         class="mt-3 space-y-3">
-    <fieldset {% if is_locked %}disabled{% endif %} class="space-y-2 {% if is_locked %}pointer-events-none opacity-50{% endif %}">
-      <legend class="font-mono text-[12px] font-semibold uppercase text-muted">Convert to</legend>
-      <div class="flex flex-wrap gap-2">
-        {% for t in job.targets %}
-        <div class="inline-flex">
-          <input type="radio"
-                 id="t-{{ job.id }}-{{ t }}"
-                 name="target"
-                 value="{{ t }}"
-                 data-target-label="{{ target_label(t) }}"
-                 {% if t == active_target %}checked{% endif %}
-                 class="chip-radio sr-only">
-          <label for="t-{{ job.id }}-{{ t }}" class="chip-x">
-            {{ target_label(t) }}
-          </label>
-        </div>
-        {% endfor %}
-      </div>
-    </fieldset>
+    <div id="panel-{{ job.id }}" class="panel space-y-3">
+      {% include 'partials/action_panel.html' %}
+    </div>
 
-    <!-- Bottom Action / State Area -->
+    {% if job.status in ('queued', 'running', 'done', 'error') %}
     <div aria-live="polite" class="space-y-2.5 pt-1">
-      {% if job.status == 'uploaded' %}
-      <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        {% if job.category in ('video', 'audio', 'image') %}
-        <details class="flex-1 rounded-[8px] border-2 border-[var(--line)] bg-[var(--bg)] px-3">
-          <summary class="flex h-11 min-h-[44px] cursor-pointer items-center justify-between font-mono text-[13px] font-semibold uppercase">
-            <span>Options</span>
-            {{ icon('chevron-down', 18, 'chevron-icon text-muted') }}
-          </summary>
-          <div class="space-y-3 border-t-2 border-[var(--line)] pb-3 pt-3 text-[14px]">
-            {% if job.category == 'video' %}
-            <label class="flex flex-col gap-1.5">
-              <span class="font-mono text-[12px] text-muted uppercase">Size</span>
-              <select name="video_size" data-opt-name="video_size" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
-                <option value="">Original</option>
-                <option value="1080">1080p</option>
-                <option value="720">720p</option>
-                <option value="480">480p</option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-1.5">
-              <span class="font-mono text-[12px] text-muted uppercase">Quality</span>
-              <select name="video_quality" data-opt-name="video_quality" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
-                <option value="balanced">Balanced</option>
-                <option value="high">High</option>
-                <option value="small">Small</option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-1.5">
-              <span class="font-mono text-[12px] text-muted uppercase">Audio bitrate</span>
-              <select name="audio_bitrate" data-opt-name="audio_bitrate" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
-                <option value="192">192 kbps</option>
-                <option value="320">320 kbps</option>
-                <option value="128">128 kbps</option>
-              </select>
-            </label>
-            {% elif job.category == 'audio' %}
-            <label class="flex flex-col gap-1.5">
-              <span class="font-mono text-[12px] text-muted uppercase">Bitrate</span>
-              <select name="audio_bitrate" data-opt-name="audio_bitrate" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
-                <option value="192">192 kbps</option>
-                <option value="320">320 kbps</option>
-                <option value="128">128 kbps</option>
-              </select>
-            </label>
-            {% elif job.category == 'image' %}
-            <div class="flex flex-col gap-1.5">
-              <div class="flex items-center justify-between">
-                <label for="q-{{ job.id }}" class="font-mono text-[12px] text-muted uppercase">Quality</label>
-                <span id="q-val-{{ job.id }}" class="font-mono text-[13px] font-bold tabular-nums">85</span>
-              </div>
-              <input id="q-{{ job.id }}"
-                     type="range"
-                     name="image_quality"
-                     data-opt-name="image_quality"
-                     data-range-output="q-val-{{ job.id }}"
-                     min="60"
-                     max="100"
-                     value="85"
-                     class="range range-primary range-sm">
-            </div>
-            <label class="flex flex-col gap-1.5">
-              <span class="font-mono text-[12px] text-muted uppercase">Width</span>
-              <select name="image_width" data-opt-name="image_width" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
-                <option value="">Original</option>
-                <option value="1920">1920px</option>
-                <option value="1280">1280px</option>
-                <option value="800">800px</option>
-              </select>
-            </label>
-            {% endif %}
-          </div>
-        </details>
-        {% endif %}
-
-        <button type="submit" data-ready-btn class="btn-x h-12 min-h-[48px] w-full md:ml-auto md:w-auto md:min-w-[200px] px-5 text-[16px]">
-          Convert{% if active_target %} to {{ target_label(active_target) }}{% endif %}
-        </button>
-      </div>
-
-      {% elif job.status == 'queued' %}
+      {% if job.status == 'queued' %}
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-2 font-mono text-[14px] text-muted">
             {{ icon('loader', 18, 'motion-safe:animate-spin') }}
@@ -220,7 +143,8 @@
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2 text-[14px]">
             <span class="font-semibold">
-              Converting...{% if job.progress is not none %} {{ job.progress }}%{% endif %}
+              {%- if job.active_action == 'compress' -%}Compressing...{%- else -%}Converting...{%- endif -%}
+              {%- if job.progress is not none %} {{ job.progress }}%{% endif -%}
             </span>
             <div class="flex items-center gap-2">
               <span class="font-mono text-[13px] text-muted tabular-nums">
@@ -240,19 +164,50 @@
             </div>
           </div>
           {% if job.progress is not none %}
-          <div class="progress-track" role="progressbar" aria-valuenow="{{ job.progress }}" aria-valuemin="0" aria-valuemax="100" aria-label="Converting {{ job.name }}">
+          <div class="progress-track" role="progressbar" aria-valuenow="{{ job.progress }}" aria-valuemin="0" aria-valuemax="100" aria-label="Processing {{ job.name }}">
             <i class="progress-fill" style="--p:{{ job.progress }}%"></i>
           </div>
           {% else %}
-          <div class="stripes" role="progressbar" aria-label="Converting {{ job.name }}"></div>
+          <div class="stripes" role="progressbar" aria-label="Processing {{ job.name }}"></div>
           {% endif %}
         </div>
 
       {% elif job.status == 'done' %}
+        {% if job.active_action == 'compress' and job.output_size %}
+        <div class="space-y-2 rounded-[8px] border-2 border-[var(--line)] bg-[var(--bg)] p-3">
+          <div class="flex flex-wrap items-baseline justify-between gap-2 font-mono tabular-nums">
+            <span class="text-[16px] font-bold">
+              {{ job.size | format_size }} &rarr; {{ job.output_size | format_size }}
+            </span>
+            {% if job.saved_pct > 0 %}
+            <span class="badge-v3 bg-success text-[var(--cat-text)] text-[14px]">-{{ job.saved_pct }}%</span>
+            {% endif %}
+          </div>
+          {% if job.note %}
+          <p class="font-mono text-[12px] text-muted">{{ job.note }}</p>
+          {% endif %}
+          {% if job.category == 'image' and job.preview_kind == 'image' and job.has_thumb %}
+          <div class="flex items-center gap-3 pt-1">
+            <div class="text-center">
+              <img src="/thumb/{{ job.id }}" alt="Original" width="96" height="96" class="h-16 w-16 md:h-24 md:w-24 rounded-[6px] border-2 border-[var(--line)] object-cover">
+              <span class="font-mono text-[11px] text-muted">Before</span>
+            </div>
+            <span class="font-mono text-muted">-&gt;</span>
+            <div class="text-center">
+              <img src="/jobs/{{ job.id }}/media" alt="Compressed" width="96" height="96" class="h-16 w-16 md:h-24 md:w-24 rounded-[6px] border-2 border-[var(--line)] object-cover">
+              <span class="font-mono text-[11px] text-muted">After</span>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+        {% else %}
         <div class="flex flex-wrap items-center justify-between gap-2 text-[14px]">
           <div class="flex items-center gap-2 font-bold text-success">
             {{ icon('check', 18) }}
             <span>{{ job.done_headline or 'Done' }}</span>
+            {% if job.note %}
+            <span class="font-mono text-[12px] font-normal text-muted">· {{ job.note }}</span>
+            {% endif %}
           </div>
           <div class="flex items-center gap-2 font-mono text-[13px]">
             {% if job.preview_kind == 'image' %}
@@ -271,14 +226,25 @@
             {% endif %}
           </div>
         </div>
+        {% endif %}
 
         <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <a href="/download/{{ job.id }}"
              download
              class="btn-x h-12 min-h-[48px] flex-1 px-5 text-[16px]">
             {{ icon('download', 18) }}
-            <span>{% if job.preview_kind == 'pages' %}Download ZIP{% else %}Download{% if job.target %} {{ target_label(job.target) }}{% endif %}{% endif %}</span>
+            <span>{% if job.preview_kind == 'pages' or badge_target == 'ZIP' %}Download ZIP{% else %}Download{% if job.target %} {{ target_label(job.target) }}{% endif %}{% endif %}</span>
           </a>
+          {% if job.next_compress %}
+          <button type="button"
+                  hx-post="/run/{{ job.id }}"
+                  hx-vals='{"action":"compress","preset":"{{ job.next_compress.preset }}"{% if job.next_compress.target_kb %},"target_kb":"{{ job.next_compress.target_kb }}"{% endif %}}'
+                  hx-target="#job-{{ job.id }}"
+                  hx-swap="outerHTML"
+                  class="btn-x-outline h-12 min-h-[48px] px-4 text-[15px] sm:w-auto">
+            Try stronger
+          </button>
+          {% endif %}
           <button type="button"
                   hx-post="/jobs/{{ job.id }}/reset"
                   hx-target="#job-{{ job.id }}"
@@ -333,6 +299,7 @@
         </details>
       {% endif %}
     </div>
+    {% endif %}
   </form>
 
   {% if job.status == 'done' and job.preview_kind %}

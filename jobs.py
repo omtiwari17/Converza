@@ -48,7 +48,19 @@ def friendly_error_summary(raw_error: str | None, *, timed_out: bool = False) ->
         return 'This one is taking too long for the phone. Try a smaller file.'
     if raw_error == 'Cancelled':
         return 'Conversion was cancelled.'
-    low = (raw_error or '').lower()
+    raw = (raw_error or '').strip()
+    low = raw.lower()
+    if any(k in low for k in (
+        'could not reach that size',
+        'use pages like',
+        'pages must be between',
+        'enter a valid start and end time',
+        'no embedded images',
+        'was not found in this pdf',
+        'invalid rotation',
+        'not available on this device',
+    )):
+        return raw
     if 'policy' in low or 'unsupported' in low or 'not authorized' in low:
         return "That format combination isn't supported."
     return 'Try a smaller file or another format.'
@@ -98,6 +110,10 @@ def create_job(orig_name: str, category: str, ext: str, size: int = 0) -> tuple[
         'celebrated': False,
         'done_headline': None,
         'details_line': None,
+        'action': 'convert',
+        'opts': {},
+        'note': None,
+        'meta': {},
     }
     with LOCK:
         JOBS[job_id] = record
@@ -112,11 +128,13 @@ def set_size(job_id: str, size: int) -> None:
             JOBS[job_id]['size'] = size
 
 
-def set_details(job_id: str, details_line: str | None) -> None:
-    """Cache probed file metadata summary for an uploaded job."""
+def set_details(job_id: str, details_line: str | None, meta: dict | None = None) -> None:
+    """Cache probed file metadata summary and structured meta for an uploaded job."""
     with LOCK:
         if job_id in JOBS:
             JOBS[job_id]['details_line'] = details_line
+            if meta is not None:
+                JOBS[job_id]['meta'] = dict(meta)
 
 
 def get_job(job_id: str) -> dict | None:
@@ -508,12 +526,90 @@ def reset_job(job_id: str) -> tuple[dict | None, str | None]:
             eta_seconds=None,
             celebrated=False,
             done_headline=None,
+            note=None,
         )
         return dict(job), None
 
 
-def submit(job_id: str, cmd_or_steps: list[str] | list[list[str]], out_path: str | Path, target: str) -> tuple[dict | None, str | None]:
-    """Queue a job for conversion. Returns (job_snapshot, error_code)."""
+def run_tool_job(job_id: str, fn) -> None:
+    """Execute a Python tool callable in the worker pool and update job state."""
+    import tools
+
+    with LOCK:
+        job = JOBS.get(job_id)
+        if job is None or job_id in _CANCELLED_JOBS or job['status'] != 'queued':
+            _CANCELLED_JOBS.discard(job_id)
+            return
+        in_size = job['size']
+        job['status'] = 'running'
+        job['started_at'] = time.time()
+        job['progress'] = None
+        job['speed'] = None
+        job['eta_seconds'] = None
+
+    try:
+        out_path, note = fn()
+        with LOCK:
+            was_cancelled = job_id in _CANCELLED_JOBS
+        if was_cancelled:
+            _CANCELLED_JOBS.discard(job_id)
+            _clear_job_outputs(job_id)
+            with LOCK:
+                if job_id in JOBS:
+                    JOBS[job_id].update(status='error', error='Cancelled', output=None)
+            return
+
+        final_p = Path(out_path)
+        if not final_p.is_file():
+            raise tools.ToolError('Tool finished without creating an output file.')
+        out_size = final_p.stat().st_size
+        with LOCK:
+            global _SESSION_CONVERTED, _SESSION_BYTES
+            _SESSION_CONVERTED += 1
+            _SESSION_BYTES += (in_size or 0)
+            if job_id in JOBS:
+                elapsed = max(0, int(time.time() - (JOBS[job_id].get('started_at') or time.time())))
+                JOBS[job_id].update(
+                    status='done',
+                    output=str(final_p),
+                    output_size=out_size,
+                    pages=[],
+                    elapsed=elapsed,
+                    progress=100,
+                    eta_seconds=0,
+                    done_headline='Done',
+                    celebrated=False,
+                    note=note or None,
+                    error=None,
+                )
+    except tools.ToolError as exc:
+        _clear_job_outputs(job_id)
+        with LOCK:
+            _CANCELLED_JOBS.discard(job_id)
+            if job_id in JOBS:
+                JOBS[job_id].update(status='error', error=str(exc)[-300:], output=None)
+    except Exception:
+        _clear_job_outputs(job_id)
+        with LOCK:
+            _CANCELLED_JOBS.discard(job_id)
+            if job_id in JOBS:
+                JOBS[job_id].update(
+                    status='error',
+                    error='Something went wrong while processing this file.',
+                    output=None,
+                )
+
+
+def submit(
+    job_id: str,
+    cmd_or_fn,
+    out_path: str | Path | None = None,
+    target: str | None = None,
+    *,
+    action: str = 'convert',
+    opts: dict | None = None,
+) -> tuple[dict | None, str | None]:
+    """Queue a conversion command list or tool callable. Returns (job_snapshot, error_code)."""
     with LOCK:
         job = JOBS.get(job_id)
         if job is None:
@@ -524,6 +620,8 @@ def submit(job_id: str, cmd_or_steps: list[str] | list[list[str]], out_path: str
         _CANCELLED_JOBS.discard(job_id)
         _clear_job_outputs(job_id)
         job.update(
+            action=action,
+            opts=dict(opts or {}),
             target=target,
             status='queued',
             error=None,
@@ -537,11 +635,56 @@ def submit(job_id: str, cmd_or_steps: list[str] | list[list[str]], out_path: str
             eta_seconds=None,
             celebrated=False,
             done_headline=None,
+            note=None,
         )
         snapshot = dict(job)
 
-    POOL.submit(run_job, job_id, cmd_or_steps, out_path, category, target)
+    if callable(cmd_or_fn):
+        POOL.submit(run_tool_job, job_id, cmd_or_fn)
+    else:
+        POOL.submit(run_job, job_id, cmd_or_fn, out_path, category, target)
     return snapshot, None
+
+
+def set_action(job_id: str, action: str) -> None:
+    """Persist the selected action tab for an uploaded job."""
+    with LOCK:
+        if job_id in JOBS:
+            JOBS[job_id]['action'] = action
+
+
+def create_combined_job(
+    display_name: str,
+    src_pdf: Path,
+    note: str,
+    action: str,
+    details_line: str | None = None,
+    meta: dict | None = None,
+) -> dict:
+    """Register a completed multi-file PDF output as a new downloadable card."""
+    snap, in_path = create_job(display_name, 'pdf', 'pdf', size=src_pdf.stat().st_size)
+    jid = snap['id']
+    final_out = OUTPUT_DIR / jid / 'out.pdf'
+    shutil.copy2(src_pdf, final_out)
+    shutil.copy2(src_pdf, in_path)
+    out_size = final_out.stat().st_size
+    with LOCK:
+        global _SESSION_CONVERTED, _SESSION_BYTES
+        _SESSION_CONVERTED += 1
+        _SESSION_BYTES += out_size
+        JOBS[jid].update(
+            action=action,
+            target='pdf',
+            status='done',
+            output=str(final_out),
+            output_size=out_size,
+            note=note or None,
+            details_line=details_line,
+            meta=dict(meta or {}),
+            done_headline='Done',
+            celebrated=False,
+        )
+        return dict(JOBS[jid])
 
 
 def cleanup_expired(ttl_seconds: int = JOB_TTL_SECONDS) -> int:
