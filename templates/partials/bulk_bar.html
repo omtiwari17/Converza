@@ -1,42 +1,25 @@
 {% from '_icons.html' import icon -%}
 <div id="bulk-bar"
      {% if oob %}hx-swap-oob="true"{% endif %}
-     class="{% if not bulk.visible %}hidden{% endif %} fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100 px-4 py-3"
+     class="{% if not bulk.visible %}hidden{% endif %} lg:hidden fixed inset-x-0 bottom-0 z-30 border-t-2 border-[var(--line)] bg-[var(--surface)] px-4 py-3"
      style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));">
-  <div class="mx-auto max-w-[640px] space-y-2">
-    {% if bulk.active_count > 0 %}
-    <div class="flex gap-1" aria-hidden="true">
-      {% for seg in bulk.segments %}
-      <span class="h-1.5 flex-1 rounded-full {% if seg == 'done' %}bg-success{% elif seg == 'active' %}bg-primary{% else %}bg-base-300{% endif %}"></span>
-      {% endfor %}
-    </div>
-    <button type="button" disabled class="btn h-12 min-h-[48px] w-full gap-2 rounded-xl border border-base-300 bg-base-200 text-[16px] font-medium">
-      {{ icon('loader', 20, 'motion-safe:animate-spin text-primary') }}
-      <span>Converting {{ bulk.converting_index }} of {{ bulk.total }}...</span>
-    </button>
-    {% elif bulk.all_done %}
-    <a href="/zip?ids={{ bulk.done_ids | join(',') }}"
-       class="btn btn-grad done-glow h-12 min-h-[48px] w-full gap-2 rounded-xl text-[16px] font-medium">
-      {{ icon('download', 20) }}
-      <span>Download all (ZIP)</span>
-    </a>
-    {% elif bulk.ready_count > 0 %}
-    <button id="convert-all-btn"
-            type="button"
-            class="btn btn-grad h-12 min-h-[48px] w-full rounded-xl text-[16px] font-medium">
-      Convert all ({{ bulk.ready_count }})
-    </button>
-    {% elif bulk.done_count >= 2 %}
-    <a href="/zip?ids={{ bulk.done_ids | join(',') }}"
-       class="btn btn-grad h-12 min-h-[48px] w-full gap-2 rounded-xl text-[16px] font-medium">
-      {{ icon('download', 20) }}
-      <span>Download all (ZIP)</span>
-    </a>
-    {% endif %}
+  <div class="mx-auto max-w-[760px] space-y-2">
+    {% set desktop = False %}
+    {% include 'partials/_bulk_inner.html' %}
   </div>
 </div>
-{% if oob and bulk.session is defined %}
+
+{% if oob %}
+<div id="desktop-bulk" hx-swap-oob="true" class="hidden lg:block space-y-3">
+  {% set desktop = True %}
+  {% include 'partials/_bulk_inner.html' %}
+</div>
+{% if bulk.session is defined %}
 <span id="session-count-pill" hx-swap-oob="true">
-  {%- if bulk.session.converted_count > 0 %} · {{ bulk.session.converted_count }} converted this session{% endif -%}
+  {%- if bulk.session.converted_count > 0 %} {{ bulk.session.converted_count }} converted this session.{% endif -%}
 </span>
+<p id="desktop-session" hx-swap-oob="true" class="hidden lg:block font-mono text-[13px] text-muted tabular-nums">
+  {%- if bulk.session.converted_count > 0 -%}{{ bulk.session.converted_count }} converted this session{%- endif -%}
+</p>
+{% endif %}
 {% endif %}

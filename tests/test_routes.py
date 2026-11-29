@@ -119,8 +119,10 @@ class RoutesTests(unittest.TestCase):
         html = res.get_data(as_text=True)
         self.assertIn('Converza', html)
         self.assertIn('Turn any file into', html)
-        self.assertIn('Drop files here, or tap to browse', html)
+        self.assertIn('Drop files here, or choose them', html)
         self.assertIn('Up to 500 MB per file', html)
+        self.assertIn('id="desktop-bulk"', html)
+        self.assertIn('id="workspace"', html)
         self.assertIn('/static/css/app.css', html)
         self.assertIn('/static/js/htmx.min.js', html)
         self.assertIn('/static/favicon.svg', html)
@@ -131,6 +133,11 @@ class RoutesTests(unittest.TestCase):
         self.assertEqual(css_res.status_code, 200)
         self.assertGreater(len(css_res.data), 1000)
         self.assertLessEqual(len(css_res.data), 122880)
+        css_text = css_res.get_data(as_text=True)
+        self.assertNotIn('#38bdf8', css_text)
+        self.assertNotIn('#818cf8', css_text)
+        self.assertNotIn('radial-gradient', css_text)
+        self.assertNotIn('blur(', css_text)
         css_res.close()
 
         js_res = self.client.get('/static/js/htmx.min.js')
@@ -614,13 +621,13 @@ class RoutesTests(unittest.TestCase):
                 target='mp4',
                 output=str(out_file),
                 output_size=500,
-                done_headline='All set',
+                done_headline='Done',
                 celebrated=False,
             )
 
         first = self.client.get(f"/jobs/{job['id']}").get_data(as_text=True)
         self.assertIn('data-celebrate="1"', first)
-        self.assertIn('All set', first)
+        self.assertIn('Done', first)
         self.assertIn('Saved 500 B (-50%)', first)
 
         second = self.client.get(f"/jobs/{job['id']}").get_data(as_text=True)
@@ -630,7 +637,7 @@ class RoutesTests(unittest.TestCase):
         self.assertIn('cancelled', jobs.friendly_error_summary('Cancelled').lower())
         self.assertIn('taking too long', jobs.friendly_error_summary('timed out', timed_out=True).lower())
         self.assertIn('supported', jobs.friendly_error_summary('not authorized by security policy').lower())
-        self.assertEqual(jobs.friendly_error_summary('boom'), 'Something went wrong while converting.')
+        self.assertEqual(jobs.friendly_error_summary('boom'), 'Try a smaller file or another format.')
 
 
 if __name__ == '__main__':

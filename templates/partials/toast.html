@@ -4,8 +4,8 @@
 {% endif %}
   <div data-auto-toast
        role="alert"
-       class="alert {% if level == 'error' %}alert-error{% elif level == 'success' %}alert-success{% else %}alert-warning{% endif %} rounded-xl border border-base-300 text-[14px] shadow-sm">
-    {{ icon('alert-circle', 18) }}
+       class="toast-v3 flex items-center gap-2.5 px-3.5 py-2.5 text-[14px] font-medium">
+    {{ icon('alert-circle', 18, 'shrink-0 ' ~ ('text-error' if level == 'error' else ('text-success' if level == 'success' else 'text-warning'))) }}
     <span>{{ message }}</span>
   </div>
 {% if oob %}

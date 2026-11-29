@@ -10,7 +10,10 @@ Converza is a lightweight, private, self-hosted web file converter (video, audio
   - `jobs.py`: sole owner of `subprocess` execution (`ThreadPoolExecutor(max_workers=1)` via `Popen`), live `%`/speed/ETA progress pipe tracking (`_communicate_with_progress()`), lazily generated cached thumbnails (`ensure_thumbnail()` with `Semaphore(1)`), thread-safe `JOBS` store + session stats (`session_stats()`), plain error summaries (`friendly_error_summary()`), one-time celebration flags (`mark_celebrated()`), elapsed/output-size tracking, reset (`reset_job()`), multi-page output zipping, bulk ZIP archive assembly, and TTL cleanup thread.
   - `app.py`: HTTP routing, upload/target/option validation, `/thumb/<job_id>` cached thumbnails, savings badge calculation, live phone stats (`_phone_stats()`), optional `CONVERZA_PASSWORD` Basic Auth gate, security headers, HTMX OOB partial rendering.
 - **No DB / No Redis**: In-memory job store (`JOBS`) protected by `threading.Lock`, single worker thread to prevent phone CPU thermal throttling.
-- **Mobile-first UI (`CONVERZA_UI_SPEC.md` + `CONVERZA_UI_POLISH.md` v2)**: Single `640px` centered column, DaisyUI `converza-dark`/`converza-light` themes (`localStorage.theme`), sky-to-violet `--grad` identity, self-hosted `Space Grotesk` Latin `display.woff2` (`22.4 KB`), `static/favicon.svg` (`772 B`), vendored `htmx.min.js`, prebuilt `static/css/app.css` (`86.6 KB`), compact inline JS (`10.2 KB`), `prefers-reduced-motion` support, and inline Lucide SVGs in `_icons.html`.
+- **Responsive Workshop UI (`CONVERZA_UI_V3.md`)**:
+  - **Tokens & Aesthetics**: Flat warm-paper light theme (`#f4f1ea` / `#fffdf8` / `#1c1a17`) & charcoal dark theme (`#161513` / `#1f1d1a` / `#f1ece3`), single burnt-orange accent (`#e8590c` light / `#ff7a2f` dark), `2px` borders, hard offset shadows (`4px 4px 0`), 4–10px radii (no pills, no gradients except `.stripes` hazard progress bar, no blurs/glows/confetti).
+  - **Desktop Layout & Mobile Parity**: `1200px` container aligning header, workspace, and footer; centered `820px` empty state transitioning to `1024px+` 2-zone split (`340px` sticky left rail `#left-rail` + `#desktop-bulk` + right `#file-list` horizontal cards); tablet (`768px+`) `760px` horizontal cards; mobile (`<768px`) single-column + fixed bottom `#bulk-bar`; desktop right drawer (`420px`) for `/info`; inline multi-column PDF gallery with keyboard/button lightbox navigation (`ArrowLeft`/`ArrowRight`/`Esc`).
+  - **Self-Hosted Assets**: `Bricolage Grotesque` 700 (`static/fonts/display.woff2`, `22.4 KB`), flat burnt-orange SVG mark (`static/favicon.svg`, `652 B`), vendored `htmx.min.js`, compiled `static/css/app.css` (`~66 KB`), compact inline JS (`~10 KB`), inline Lucide SVGs in `_icons.html`.
 
 ## Tech Stack
 - Python 3.11+, Flask 3.x, Waitress 3.x (`--threads=4`)
@@ -41,11 +44,10 @@ Converza is a lightweight, private, self-hosted web file converter (video, audio
 
 ## Completed Work
 - **Phases 1–6 & Features**: Core Flask/Waitress backend, tool/policy detection, `PDF → DOCX/HTML/MD/ODT/EPUB`, multi-page PDF single-page download (`Pages (N)`), inline previews + `<dialog>` lightbox, `Popen` cancellation, hardening (`CONVERZA_PASSWORD`, UUID & path guards).
-- **UI Rebuild (`CONVERZA_UI_SPEC.md`)**: Rebuilt full frontend and supporting backend routes to match `CONVERZA_UI_SPEC.md` (`41/41` tests passing).
-- **UI Polish v2 (`CONVERZA_UI_POLISH.md`)**: Implemented sky-to-violet `--grad` identity, self-hosted `display.woff2`, `favicon.svg`, rotating hero + floating chips + category quick tiles, `GET /thumb/<job_id>` cached 160px JPEG thumbnails, live `[EXT] → [TARGET]` flip & animated arrow, real `ffmpeg -progress pipe:1` & `pdftoppm` page progress (`%`, speed, ETA), one-time confetti + check draw + savings badge celebration, plain `friendly_error_summary`, bulk segmented strip + live `"Running on this phone"` `/info` stats, full `prefers-reduced-motion` support (`app.css` 86,605 B, inline JS 10,196 B, `45/45` tests passing).
+- **UI Rebuild v1–v3 (`CONVERZA_UI_SPEC.md`, `CONVERZA_UI_POLISH.md`, `CONVERZA_UI_V3.md`)**: Rebuilt with flat warm workshop identity (burnt-orange accent, 2px ink borders, hard offset shadows, `Bricolage Grotesque`), `1200px` responsive container with `1024px+` sticky `340px` left action panel (`#desktop-bulk`) + horizontal cards (`768px+`), desktop right-side `/info` drawer, inline multi-column PDF gallery + Prev/Next lightbox, hazard-stripe progress + live ffmpeg `%`, one-time `DONE` stamp, cached `160px` thumbnails (`/thumb/<id>`), and plain UI copy.
 
 ## Current Work
-- UI polish v2 complete and verified (`45/45` tests); ready to push to `origin/main` and test on Termux.
+- UI v3 complete and verified (`45/45` tests); ready to push to `origin/main` and test on Termux.
 
 ## Pending Tasks
 - Pull on Termux phone (`git pull`), verify `magick -version` after `pkg upgrade -y`, and verify live mobile UX + 30-minute screen-off stability.

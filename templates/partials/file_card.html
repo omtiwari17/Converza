@@ -7,16 +7,20 @@
          data-job-category="{{ job.category }}"
          data-job-status="{{ job.status }}"
          {% if job.celebrate %}data-celebrate="1"{% endif %}
-         class="card-x {{ cat_class }} {% if job.status == 'error' %}card-error-tint{% endif %} {% if job.celebrate %}done-glow{% endif %} {% if job.status == 'uploaded' %}anim-card-in{% endif %} relative space-y-3 p-4"
+         class="card-x {{ cat_class }} {% if job.status == 'error' %}card-error-tint{% endif %} {% if job.status == 'uploaded' %}anim-card-in{% endif %} relative p-4"
          {% if oob %}hx-swap-oob="outerHTML"{% endif %}
          {% if job.status in ('queued', 'running') %}
          hx-get="/jobs/{{ job.id }}"
          hx-trigger="every 1s"
          hx-swap="outerHTML"
          {% endif %}>
-  <!-- Signature A -> B Header Row -->
-  <div class="flex items-center gap-3">
-    <div class="cat-tile relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-[12px]">
+  {% if job.celebrate %}
+  <span class="stamp" aria-hidden="true">DONE</span>
+  {% endif %}
+
+  <!-- Row 1: Thumb + Name/Meta + Flow Badges + Remove -->
+  <div class="grid grid-cols-[56px_1fr_auto] md:grid-cols-[64px_1fr_auto] items-center gap-x-3 gap-y-2">
+    <div class="thumb-box relative flex h-14 w-14 md:h-16 md:w-16 shrink-0 items-center justify-center overflow-hidden">
       {% if job.category == 'video' %}
         {{ icon('film', 24) }}
       {% elif job.category == 'audio' %}
@@ -32,15 +36,15 @@
       <img src="/thumb/{{ job.id }}"
            alt=""
            loading="lazy"
-           width="56"
-           height="56"
+           width="64"
+           height="64"
            onerror="this.remove()"
            class="absolute inset-0 h-full w-full object-cover">
       {% endif %}
     </div>
 
-    <div class="min-w-0 flex-1 space-y-1">
-      <p data-job-name class="flex min-w-0 items-baseline text-[16px] font-medium leading-snug" title="{{ job.name }}">
+    <div class="min-w-0 space-y-1">
+      <p data-job-name class="flex min-w-0 items-baseline text-[16px] font-semibold leading-snug" title="{{ job.name }}">
         {%- set suffix = '.' ~ job.ext -%}
         {%- if job.ext and job.name.lower().endswith(suffix) -%}
           <span class="truncate">{{ job.name[:-((job.ext | length) + 1)] }}</span><span class="shrink-0">{{ suffix }}</span>
@@ -48,39 +52,56 @@
           <span class="truncate">{{ job.name }}</span>
         {%- endif -%}
       </p>
-      <div class="flex flex-wrap items-center gap-1.5 text-[13px] text-muted tabular-nums">
-        <span class="cat-badge rounded-md px-1.5 py-0.5 font-mono text-[12px] font-semibold uppercase">{{ job.ext }}</span>
-        <svg width="26" height="12" viewBox="0 0 26 12" fill="none" class="shrink-0 text-muted" aria-hidden="true">
-          <line x1="1" y1="6" x2="21" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="{% if job.status == 'running' %}arrow-dash-active text-primary{% endif %}"/>
-          <path d="M18 2.5L22 6L18 9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="{% if job.status == 'running' %}text-primary{% endif %}"/>
-        </svg>
-        <span data-target-badge class="target-badge chip-grad rounded-md px-1.5 py-0.5 font-mono text-[12px] font-semibold uppercase">
-          {{ target_label(active_target) if active_target else '?' }}
-        </span>
-        <span class="ml-1">{{ job.size | format_size }}</span>
-      </div>
+      <p class="font-mono text-[13px] text-muted tabular-nums uppercase">
+        {{ job.ext }} · {{ job.size | format_size }}
+      </p>
     </div>
 
-    <button type="button"
-            data-remove-job
-            hx-delete="/jobs/{{ job.id }}"
-            hx-target="#job-{{ job.id }}"
-            hx-swap="outerHTML swap:200ms"
-            aria-label="Remove file"
-            {% if job.status == 'running' %}disabled{% endif %}
-            class="btn btn-ghost btn-square h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 rounded-xl">
-      {{ icon('x', 20) }}
-    </button>
+    <div class="flex shrink-0 items-center gap-2">
+      <div class="hidden sm:flex items-center gap-1.5">
+        <span class="ext-badge">{{ job.ext }}</span>
+        <svg width="20" height="12" viewBox="0 0 20 12" fill="none" class="shrink-0 text-muted" aria-hidden="true">
+          <line x1="1" y1="6" x2="15" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+          <path d="M12 2.5L16.5 6L12 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+        </svg>
+        <span data-target-badge class="target-badge">
+          {{ target_label(active_target) if active_target else '?' }}
+        </span>
+      </div>
+
+      <button type="button"
+              data-remove-job
+              hx-delete="/jobs/{{ job.id }}"
+              hx-target="#job-{{ job.id }}"
+              hx-swap="outerHTML swap:150ms"
+              aria-label="Remove file"
+              {% if job.status == 'running' %}disabled{% endif %}
+              class="btn-x-flat h-11 min-h-[44px] w-11 min-w-[44px] shrink-0">
+        {{ icon('x', 18) }}
+      </button>
+    </div>
   </div>
 
-  <!-- Format Chips + Options Form -->
+  <!-- Mobile Flow Badges -->
+  <div class="mt-2 flex sm:hidden items-center gap-1.5">
+    <span class="ext-badge">{{ job.ext }}</span>
+    <svg width="20" height="12" viewBox="0 0 20 12" fill="none" class="shrink-0 text-muted" aria-hidden="true">
+      <line x1="1" y1="6" x2="15" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+      <path d="M12 2.5L16.5 6L12 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+    </svg>
+    <span data-target-badge class="target-badge">
+      {{ target_label(active_target) if active_target else '?' }}
+    </span>
+  </div>
+
+  <!-- Row 2 & 3: Chips + Options + Actions -->
   <form data-convert-form
         hx-post="/convert/{{ job.id }}"
         hx-target="#job-{{ job.id }}"
         hx-swap="outerHTML"
-        class="space-y-3">
+        class="mt-3 space-y-3">
     <fieldset {% if is_locked %}disabled{% endif %} class="space-y-2 {% if is_locked %}pointer-events-none opacity-50{% endif %}">
-      <legend class="text-[14px] text-muted">Convert to</legend>
+      <legend class="font-mono text-[12px] font-semibold uppercase text-muted">Convert to</legend>
       <div class="flex flex-wrap gap-2">
         {% for t in job.targets %}
         <div class="inline-flex">
@@ -91,8 +112,7 @@
                  data-target-label="{{ target_label(t) }}"
                  {% if t == active_target %}checked{% endif %}
                  class="chip-radio sr-only">
-          <label for="t-{{ job.id }}-{{ t }}"
-                 class="chip-label inline-flex h-10 min-h-[40px] cursor-pointer items-center rounded-full border border-base-300 px-4 text-[14px] font-medium">
+          <label for="t-{{ job.id }}-{{ t }}" class="chip-x">
             {{ target_label(t) }}
           </label>
         </div>
@@ -100,97 +120,98 @@
       </div>
     </fieldset>
 
-    {% if job.category in ('video', 'audio', 'image') %}
-    <details class="rounded-xl border border-base-300 bg-base-100/50 px-3 {% if is_locked %}pointer-events-none opacity-50{% endif %}">
-      <summary class="flex h-12 min-h-[48px] cursor-pointer items-center justify-between text-[14px] font-medium">
-        <span>Options</span>
-        {{ icon('chevron-down', 20, 'chevron-icon text-muted') }}
-      </summary>
-      <div class="space-y-3 border-t border-base-300 pb-3 pt-3 text-[14px]">
-        {% if job.category == 'video' %}
-        <label class="flex flex-col gap-1.5">
-          <span class="text-muted">Size</span>
-          <select name="video_size" data-opt-name="video_size" {% if is_locked %}disabled{% endif %} class="select select-bordered h-12 min-h-[48px] w-full rounded-xl bg-base-100 text-[16px]">
-            <option value="">Original</option>
-            <option value="1080">1080p</option>
-            <option value="720">720p</option>
-            <option value="480">480p</option>
-          </select>
-        </label>
-        <label class="flex flex-col gap-1.5">
-          <span class="text-muted">Quality</span>
-          <select name="video_quality" data-opt-name="video_quality" {% if is_locked %}disabled{% endif %} class="select select-bordered h-12 min-h-[48px] w-full rounded-xl bg-base-100 text-[16px]">
-            <option value="balanced">Balanced</option>
-            <option value="high">High</option>
-            <option value="small">Small</option>
-          </select>
-        </label>
-        <label class="flex flex-col gap-1.5">
-          <span class="text-muted">Audio bitrate</span>
-          <select name="audio_bitrate" data-opt-name="audio_bitrate" {% if is_locked %}disabled{% endif %} class="select select-bordered h-12 min-h-[48px] w-full rounded-xl bg-base-100 text-[16px]">
-            <option value="192">192 kbps</option>
-            <option value="320">320 kbps</option>
-            <option value="128">128 kbps</option>
-          </select>
-        </label>
-        {% elif job.category == 'audio' %}
-        <label class="flex flex-col gap-1.5">
-          <span class="text-muted">Bitrate</span>
-          <select name="audio_bitrate" data-opt-name="audio_bitrate" {% if is_locked %}disabled{% endif %} class="select select-bordered h-12 min-h-[48px] w-full rounded-xl bg-base-100 text-[16px]">
-            <option value="192">192 kbps</option>
-            <option value="320">320 kbps</option>
-            <option value="128">128 kbps</option>
-          </select>
-        </label>
-        {% elif job.category == 'image' %}
-        <div class="flex flex-col gap-1.5">
-          <div class="flex items-center justify-between">
-            <label for="q-{{ job.id }}" class="text-muted">Quality</label>
-            <span id="q-val-{{ job.id }}" class="font-mono text-[14px] tabular-nums">85</span>
-          </div>
-          <input id="q-{{ job.id }}"
-                 type="range"
-                 name="image_quality"
-                 data-opt-name="image_quality"
-                 data-range-output="q-val-{{ job.id }}"
-                 min="60"
-                 max="100"
-                 value="85"
-                 {% if is_locked %}disabled{% endif %}
-                 class="range range-primary range-sm">
-        </div>
-        <label class="flex flex-col gap-1.5">
-          <span class="text-muted">Width</span>
-          <select name="image_width" data-opt-name="image_width" {% if is_locked %}disabled{% endif %} class="select select-bordered h-12 min-h-[48px] w-full rounded-xl bg-base-100 text-[16px]">
-            <option value="">Original</option>
-            <option value="1920">1920px</option>
-            <option value="1280">1280px</option>
-            <option value="800">800px</option>
-          </select>
-        </label>
-        {% endif %}
-      </div>
-    </details>
-    {% endif %}
-
-    <!-- Card Bottom Action Area -->
+    <!-- Bottom Action / State Area -->
     <div aria-live="polite" class="space-y-2.5 pt-1">
       {% if job.status == 'uploaded' %}
-        <button type="submit" data-ready-btn class="btn btn-grad h-12 min-h-[48px] w-full rounded-xl text-[16px] font-medium">
+      <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        {% if job.category in ('video', 'audio', 'image') %}
+        <details class="flex-1 rounded-[8px] border-2 border-[var(--line)] bg-[var(--bg)] px-3">
+          <summary class="flex h-11 min-h-[44px] cursor-pointer items-center justify-between font-mono text-[13px] font-semibold uppercase">
+            <span>Options</span>
+            {{ icon('chevron-down', 18, 'chevron-icon text-muted') }}
+          </summary>
+          <div class="space-y-3 border-t-2 border-[var(--line)] pb-3 pt-3 text-[14px]">
+            {% if job.category == 'video' %}
+            <label class="flex flex-col gap-1.5">
+              <span class="font-mono text-[12px] text-muted uppercase">Size</span>
+              <select name="video_size" data-opt-name="video_size" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
+                <option value="">Original</option>
+                <option value="1080">1080p</option>
+                <option value="720">720p</option>
+                <option value="480">480p</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="font-mono text-[12px] text-muted uppercase">Quality</span>
+              <select name="video_quality" data-opt-name="video_quality" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
+                <option value="balanced">Balanced</option>
+                <option value="high">High</option>
+                <option value="small">Small</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="font-mono text-[12px] text-muted uppercase">Audio bitrate</span>
+              <select name="audio_bitrate" data-opt-name="audio_bitrate" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
+                <option value="192">192 kbps</option>
+                <option value="320">320 kbps</option>
+                <option value="128">128 kbps</option>
+              </select>
+            </label>
+            {% elif job.category == 'audio' %}
+            <label class="flex flex-col gap-1.5">
+              <span class="font-mono text-[12px] text-muted uppercase">Bitrate</span>
+              <select name="audio_bitrate" data-opt-name="audio_bitrate" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
+                <option value="192">192 kbps</option>
+                <option value="320">320 kbps</option>
+                <option value="128">128 kbps</option>
+              </select>
+            </label>
+            {% elif job.category == 'image' %}
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-center justify-between">
+                <label for="q-{{ job.id }}" class="font-mono text-[12px] text-muted uppercase">Quality</label>
+                <span id="q-val-{{ job.id }}" class="font-mono text-[13px] font-bold tabular-nums">85</span>
+              </div>
+              <input id="q-{{ job.id }}"
+                     type="range"
+                     name="image_quality"
+                     data-opt-name="image_quality"
+                     data-range-output="q-val-{{ job.id }}"
+                     min="60"
+                     max="100"
+                     value="85"
+                     class="range range-primary range-sm">
+            </div>
+            <label class="flex flex-col gap-1.5">
+              <span class="font-mono text-[12px] text-muted uppercase">Width</span>
+              <select name="image_width" data-opt-name="image_width" class="select select-v3 h-11 min-h-[44px] w-full text-[15px]">
+                <option value="">Original</option>
+                <option value="1920">1920px</option>
+                <option value="1280">1280px</option>
+                <option value="800">800px</option>
+              </select>
+            </label>
+            {% endif %}
+          </div>
+        </details>
+        {% endif %}
+
+        <button type="submit" data-ready-btn class="btn-x h-12 min-h-[48px] w-full md:ml-auto md:w-auto md:min-w-[200px] px-5 text-[16px]">
           Convert{% if active_target %} to {{ target_label(active_target) }}{% endif %}
         </button>
+      </div>
 
       {% elif job.status == 'queued' %}
         <div class="flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2 text-[14px] text-muted">
-            {{ icon('loader', 18, 'motion-safe:animate-spin text-primary') }}
+          <div class="flex items-center gap-2 font-mono text-[14px] text-muted">
+            {{ icon('loader', 18, 'motion-safe:animate-spin') }}
             <span>Waiting in queue</span>
           </div>
           <button type="button"
                   hx-post="/jobs/{{ job.id }}/cancel"
                   hx-target="#job-{{ job.id }}"
                   hx-swap="outerHTML"
-                  class="btn btn-ghost btn-sm min-h-[40px] rounded-xl text-[14px] font-medium">
+                  class="btn-x-outline h-10 min-h-[40px] px-4 text-[14px]">
             Cancel
           </button>
         </div>
@@ -198,13 +219,13 @@
       {% elif job.status == 'running' %}
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2 text-[14px]">
-            <span data-rotating-status="{{ job.category }}" class="font-medium">
-              {%- if job.elapsed_secs < 1 -%}Starting...{%- else -%}Converting...{%- endif -%}
+            <span class="font-semibold">
+              Converting...{% if job.progress is not none %} {{ job.progress }}%{% endif %}
             </span>
             <div class="flex items-center gap-2">
               <span class="font-mono text-[13px] text-muted tabular-nums">
                 {%- if job.progress is not none -%}
-                  {{ job.progress }}%{% if job.speed %} · {{ job.speed }}{% endif %}{% if job.eta_str %} · about {{ job.eta_str }} left{% endif %}
+                  {%- if job.speed %}{{ job.speed }}{% endif %}{% if job.eta_str %}{% if job.speed %} · {% endif %}{{ job.eta_str }} left{% endif -%}
                 {%- else -%}
                   {{ job.elapsed_str }}
                 {%- endif -%}
@@ -213,60 +234,56 @@
                       hx-post="/jobs/{{ job.id }}/cancel"
                       hx-target="#job-{{ job.id }}"
                       hx-swap="outerHTML"
-                      class="btn btn-ghost btn-xs min-h-[32px] text-[12px]">
+                      class="btn-x-flat h-8 min-h-[32px] px-2.5 font-mono text-xs">
                 Cancel
               </button>
             </div>
           </div>
           {% if job.progress is not none %}
-          <div class="bar" role="progressbar" aria-valuenow="{{ job.progress }}" aria-valuemin="0" aria-valuemax="100" aria-label="Converting {{ job.name }}">
-            <i style="--p:{{ job.progress }}%"></i>
+          <div class="progress-track" role="progressbar" aria-valuenow="{{ job.progress }}" aria-valuemin="0" aria-valuemax="100" aria-label="Converting {{ job.name }}">
+            <i class="progress-fill" style="--p:{{ job.progress }}%"></i>
           </div>
           {% else %}
-          <div class="bar indeterminate" role="progressbar" aria-label="Converting {{ job.name }}">
-            <i></i>
-          </div>
+          <div class="stripes" role="progressbar" aria-label="Converting {{ job.name }}"></div>
           {% endif %}
         </div>
 
       {% elif job.status == 'done' %}
-        <div class="flex items-center justify-between gap-2 text-[14px]">
-          <div class="flex items-center gap-2 font-medium text-success">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="{% if job.celebrate %}check-draw{% endif %} shrink-0" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>
-            </svg>
-            <span>{{ job.done_headline or 'Done!' }}</span>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[14px]">
+          <div class="flex items-center gap-2 font-bold text-success">
+            {{ icon('check', 18) }}
+            <span>{{ job.done_headline or 'Done' }}</span>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 font-mono text-[13px]">
             {% if job.preview_kind == 'image' %}
             <img src="/jobs/{{ job.id }}/media"
                  alt=""
                  width="28"
                  height="28"
                  loading="lazy"
-                 class="h-7 w-7 rounded object-cover border border-base-300">
+                 class="h-7 w-7 rounded-[4px] border-2 border-[var(--line)] object-cover">
             {% endif %}
             <span class="text-muted tabular-nums">{{ (job.output_size or job.size) | format_size }}</span>
             {% if job.savings_label %}
-            <span class="rounded-full px-2 py-0.5 text-[12px] font-medium {% if job.savings_kind == 'saved' %}bg-success/15 text-success{% else %}bg-base-300 text-muted{% endif %}">
+            <span class="badge-v3 {% if job.savings_kind == 'saved' %}bg-success text-[var(--cat-text)]{% else %}bg-[var(--bg)] text-muted{% endif %}">
               {{ job.savings_label }}
             </span>
             {% endif %}
           </div>
         </div>
 
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <a href="/download/{{ job.id }}"
              download
-             class="btn btn-grad h-12 min-h-[48px] flex-1 gap-2 rounded-xl text-[16px] font-medium">
-            {{ icon('download', 20) }}
+             class="btn-x h-12 min-h-[48px] flex-1 px-5 text-[16px]">
+            {{ icon('download', 18) }}
             <span>{% if job.preview_kind == 'pages' %}Download ZIP{% else %}Download{% if job.target %} {{ target_label(job.target) }}{% endif %}{% endif %}</span>
           </a>
           <button type="button"
                   hx-post="/jobs/{{ job.id }}/reset"
                   hx-target="#job-{{ job.id }}"
                   hx-swap="outerHTML"
-                  class="btn btn-outline h-12 min-h-[48px] rounded-xl border-base-300 text-[16px] font-medium sm:w-auto">
+                  class="btn-x-outline h-12 min-h-[48px] px-4 text-[15px] sm:w-auto">
             Convert again
           </button>
         </div>
@@ -276,7 +293,7 @@
                 hx-get="/jobs/{{ job.id }}/preview"
                 hx-target="#preview-{{ job.id }}"
                 hx-swap="innerHTML"
-                class="btn btn-ghost h-11 min-h-[44px] w-full rounded-xl border border-base-300 text-[14px] font-medium">
+                class="btn-x-flat h-11 min-h-[44px] w-full text-[14px]">
           Pages ({{ job.page_count }}) — Download or enlarge single pages
         </button>
         {% elif job.preview_kind == 'text' %}
@@ -284,7 +301,7 @@
                 hx-get="/jobs/{{ job.id }}/text"
                 hx-target="#preview-{{ job.id }}"
                 hx-swap="innerHTML"
-                class="btn btn-ghost h-11 min-h-[44px] w-full rounded-xl border border-base-300 text-[14px] font-medium">
+                class="btn-x-flat h-11 min-h-[44px] w-full text-[14px]">
           Preview &amp; copy text
         </button>
         {% elif job.preview_kind in ('image', 'audio', 'video', 'html') %}
@@ -292,26 +309,26 @@
                 hx-get="/jobs/{{ job.id }}/preview"
                 hx-target="#preview-{{ job.id }}"
                 hx-swap="innerHTML"
-                class="btn btn-ghost h-11 min-h-[44px] w-full rounded-xl border border-base-300 text-[14px] font-medium">
+                class="btn-x-flat h-11 min-h-[44px] w-full text-[14px]">
           {% if job.preview_kind == 'audio' %}Listen{% elif job.preview_kind == 'video' %}Play{% else %}Preview &amp; enlarge{% endif %}
         </button>
         {% endif %}
 
       {% elif job.status == 'error' %}
         <div class="space-y-1 text-[14px]">
-          <div class="flex items-center gap-2 font-medium text-error">
-            {{ icon('alert-circle', 20) }}
-            <span>That didn't work</span>
+          <div class="flex items-center gap-2 font-bold text-error">
+            {{ icon('alert-circle', 18) }}
+            <span>Conversion failed</span>
           </div>
-          <p class="line-clamp-2 text-muted">{{ job.error_summary or job.error }}</p>
+          <p class="line-clamp-2 text-muted">{{ job.error_summary or 'Try a smaller file or another format.' }}</p>
         </div>
 
-        <button type="submit" class="btn btn-grad h-12 min-h-[48px] w-full rounded-xl text-[16px] font-medium">
+        <button type="submit" class="btn-x h-12 min-h-[48px] w-full md:w-auto md:min-w-[200px] px-5 text-[16px]">
           Retry
         </button>
 
-        <details class="rounded-xl border border-base-300 px-3 py-2 text-[14px]">
-          <summary class="cursor-pointer font-medium text-muted">Show details</summary>
+        <details class="rounded-[8px] border-2 border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-[14px]">
+          <summary class="cursor-pointer font-mono text-[12px] font-semibold uppercase text-muted">Show details</summary>
           <pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] text-muted">{{ job.error }}</pre>
         </details>
       {% endif %}

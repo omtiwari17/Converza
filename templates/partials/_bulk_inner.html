@@ -1,0 +1,47 @@
+{% from '_icons.html' import icon -%}
+{% if desktop %}
+<p class="font-mono text-[13px] text-muted tabular-nums">
+  {%- if bulk.active_count > 0 -%}
+    Converting {{ bulk.converting_index }} of {{ bulk.total }}
+  {%- elif bulk.all_done -%}
+    {{ bulk.done_count }} file{% if bulk.done_count != 1 %}s{% endif %} converted
+  {%- elif bulk.ready_count > 0 -%}
+    {{ bulk.ready_count }} file{% if bulk.ready_count != 1 %}s{% endif %} ready
+  {%- else -%}
+    {{ bulk.total }} file{% if bulk.total != 1 %}s{% endif %}
+  {%- endif -%}
+</p>
+{% endif %}
+
+{% if bulk.active_count > 0 %}
+<div class="space-y-2">
+  <div class="flex gap-1" aria-hidden="true">
+    {% for seg in bulk.segments %}
+    <span class="h-2.5 flex-1 rounded-[4px] border-2 border-[var(--line)] {% if seg == 'done' %}bg-success{% elif seg == 'active' %}bg-primary{% else %}bg-[var(--bg)]{% endif %}"></span>
+    {% endfor %}
+  </div>
+  <button type="button" disabled class="btn-x-flat h-12 min-h-[48px] w-full text-[16px]">
+    {{ icon('loader', 18, 'motion-safe:animate-spin') }}
+    <span>Converting {{ bulk.converting_index }} of {{ bulk.total }}</span>
+  </button>
+</div>
+{% elif bulk.visible and bulk.all_done %}
+<a href="/zip?ids={{ bulk.done_ids | join(',') }}"
+   class="btn-x h-12 min-h-[48px] w-full text-[16px]">
+  {{ icon('download', 18) }}
+  <span>Download all (ZIP)</span>
+</a>
+{% elif bulk.visible and bulk.ready_count > 0 %}
+<button {% if not desktop %}id="convert-all-btn"{% endif %}
+        data-convert-all
+        type="button"
+        class="btn-x h-12 min-h-[48px] w-full text-[16px]">
+  Convert all ({{ bulk.ready_count }})
+</button>
+{% elif bulk.visible and bulk.done_count >= 2 %}
+<a href="/zip?ids={{ bulk.done_ids | join(',') }}"
+   class="btn-x h-12 min-h-[48px] w-full text-[16px]">
+  {{ icon('download', 18) }}
+  <span>Download all (ZIP)</span>
+</a>
+{% endif %}

@@ -20,7 +20,7 @@ _START_TIME = time.time()
 _SESSION_CONVERTED = 0
 _SESSION_BYTES = 0
 _THUMB_SEM = threading.Semaphore(1)
-_DONE_HEADLINES = ('Done!', 'Fresh off the press', 'All set', 'Ready to go')
+_DONE_HEADLINES = ('Done',)
 _REAL_POPEN = subprocess.Popen
 
 JOBS: dict[str, dict] = {}
@@ -51,7 +51,7 @@ def friendly_error_summary(raw_error: str | None, *, timed_out: bool = False) ->
     low = (raw_error or '').lower()
     if 'policy' in low or 'unsupported' in low or 'not authorized' in low:
         return "That format combination isn't supported."
-    return 'Something went wrong while converting.'
+    return 'Try a smaller file or another format.'
 
 
 def is_valid_job_id(job_id: str) -> bool:

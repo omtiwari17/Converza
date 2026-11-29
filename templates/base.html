@@ -1,75 +1,73 @@
 {% from '_icons.html' import icon -%}
 <!doctype html>
-<html lang="en" data-theme="converza-dark">
+<html lang="en" data-theme="converza-light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
   <script>
-    (function(){try{var s=localStorage.getItem('theme')||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'),l=s==='light';document.documentElement.setAttribute('data-theme',l?'converza-light':'converza-dark');var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=l?'light':'dark';}catch(e){}})();
+    (function(){try{var s=localStorage.getItem('theme')||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),d=s==='dark';document.documentElement.setAttribute('data-theme',d?'converza-dark':'converza-light');var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=d?'dark':'light';}catch(e){}})();
   </script>
   <title>{% block title %}Converza{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <script src="{{ url_for('static', filename='js/htmx.min.js') }}" defer></script>
 </head>
-<body class="text-base-content antialiased">
+<body class="antialiased">
   <div class="flex min-h-dvh flex-col">
-    <header class="anim-header sticky top-0 z-30 border-b border-base-300 bg-base-100" style="padding-top: env(safe-area-inset-top, 0px);">
-      <div class="mx-auto flex h-14 w-full max-w-[640px] items-center justify-between px-4 md:px-6">
-        <a href="/" class="flex items-center gap-2.5 text-base-content no-underline">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="logo-mark shrink-0" aria-hidden="true">
-            <defs>
-              <linearGradient id="logo-grad" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#38bdf8"/>
-                <stop offset="100%" stop-color="#818cf8"/>
-              </linearGradient>
-            </defs>
-            <path stroke="url(#logo-grad)" d="m16 3 4 4-4 4"/>
-            <path stroke="url(#logo-grad)" d="M20 7H4"/>
-            <path stroke="url(#logo-grad)" d="m8 21-4-4 4-4"/>
-            <path stroke="url(#logo-grad)" d="M4 17h16"/>
+    <header class="sticky top-0 z-30 border-b-2 border-[var(--line)] bg-[var(--surface)]" style="padding-top: env(safe-area-inset-top, 0px);">
+      <div class="container-x flex h-14 items-center justify-between">
+        <a href="/" class="flex items-center gap-2.5 text-[var(--ink)] no-underline">
+          <svg width="30" height="30" viewBox="0 0 32 32" fill="none" class="logo-mark shrink-0" aria-hidden="true">
+            <rect x="5" y="5" width="24" height="24" rx="6" fill="var(--line)"/>
+            <rect x="2" y="2" width="24" height="24" rx="6" fill="var(--accent)" stroke="var(--line)" stroke-width="2.5"/>
+            <g class="logo-arrows">
+              <path d="M16 7.5L20 11L16 14.5" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M20 11H8" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M12 20.5L8 17L12 13.5" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M8 17H20" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round"/>
+            </g>
           </svg>
-          <span class="font-display text-[18px] font-semibold">Converza</span>
+          <span class="font-display text-[20px] font-extrabold">Converza</span>
         </a>
 
-        <div class="flex items-center gap-1">
+        <div class="flex items-center gap-2">
           <button type="button"
                   id="status-dot-btn"
                   hx-get="/info"
                   hx-target="#info-body"
                   hx-swap="innerHTML"
                   aria-label="Device status"
-                  class="btn btn-ghost btn-square h-11 min-h-[44px] w-11 min-w-[44px] rounded-xl">
-            <span class="h-2.5 w-2.5 rounded-full {% if all_ready %}bg-success{% else %}bg-warning{% endif %}" aria-hidden="true"></span>
+                  class="btn-x-flat h-10 min-h-[44px] w-10 min-w-[44px]">
+            <span class="h-3 w-3 rounded-[4px] border-2 border-[var(--line)] {% if all_ready %}bg-success{% else %}bg-warning{% endif %}" aria-hidden="true"></span>
           </button>
 
           <button type="button"
                   id="theme-toggle"
                   aria-label="Toggle theme"
-                  class="btn btn-ghost btn-square h-11 min-h-[44px] w-11 min-w-[44px] rounded-xl">
-            <span class="icon-sun">{{ icon('sun', 20) }}</span>
-            <span class="icon-moon">{{ icon('moon', 20) }}</span>
+                  class="btn-x-flat h-10 min-h-[44px] w-10 min-w-[44px]">
+            <span class="icon-sun">{{ icon('sun', 18) }}</span>
+            <span class="icon-moon">{{ icon('moon', 18) }}</span>
           </button>
         </div>
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-[640px] flex-1 px-4 pb-24 pt-4 md:px-6">
+    <main class="container-x flex-1 pb-24 lg:pb-8 pt-6">
       {% block content %}{% endblock %}
     </main>
   </div>
 
-  <div id="toast-area" class="toast toast-top toast-center z-50" aria-live="polite"></div>
+  <div id="toast-area" class="toast toast-top toast-center md:toast-end z-50" aria-live="polite"></div>
 
-  <dialog id="info-modal" class="modal modal-bottom sm:modal-middle" aria-labelledby="info-modal-title">
-    <div class="modal-box max-h-[85vh] overflow-y-auto rounded-t-[24px] border border-base-300 bg-base-200 p-4 sm:rounded-2xl">
-      <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-base-300 sm:hidden" aria-hidden="true"></div>
-      <div class="mb-4 flex items-center justify-between gap-3">
-        <h2 id="info-modal-title" class="font-display text-[18px] font-semibold">About Converza</h2>
+  <dialog id="info-modal" class="modal modal-bottom md:modal-middle" aria-labelledby="info-modal-title">
+    <div class="modal-box max-h-[85vh] overflow-y-auto rounded-t-[10px] md:rounded-none md:rounded-l-[10px] border-2 border-[var(--line)] bg-[var(--surface)] p-5 text-[var(--ink)] shadow-[var(--shadow)]">
+      <div class="mx-auto mb-3 h-1 w-10 rounded-[4px] bg-[var(--line)] md:hidden" aria-hidden="true"></div>
+      <div class="mb-4 flex items-center justify-between gap-3 border-b-2 border-[var(--line)] pb-3">
+        <h2 id="info-modal-title" class="font-display text-[20px] font-bold">About Converza</h2>
         <form method="dialog">
-          <button type="submit" aria-label="Close" class="btn btn-ghost btn-square h-11 min-h-[44px] w-11 min-w-[44px] rounded-xl">
-            {{ icon('x', 20) }}
+          <button type="submit" aria-label="Close" class="btn-x-flat h-10 min-h-[44px] w-10 min-w-[44px]">
+            {{ icon('x', 18) }}
           </button>
         </form>
       </div>
@@ -88,30 +86,36 @@
   <dialog id="preview-modal"
           closedby="any"
           aria-labelledby="preview-modal-title"
-          class="m-auto w-[95vw] max-w-4xl rounded-2xl border border-base-300 bg-base-200 p-0 text-base-content">
-    <div class="flex items-center justify-between gap-3 border-b border-base-300 px-4 py-3">
-      <h2 id="preview-modal-title" class="truncate text-base font-medium">Preview</h2>
+          class="m-auto w-[95vw] max-w-4xl rounded-[10px] border-2 border-[var(--line)] bg-[var(--surface)] p-0 text-[var(--ink)] shadow-[var(--shadow)]">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--line)] px-4 py-3">
+      <h2 id="preview-modal-title" class="min-w-0 flex-1 truncate font-display text-[16px] font-bold">Preview</h2>
       <div class="flex shrink-0 items-center gap-2">
+        <button type="button" id="preview-prev" aria-label="Previous page" class="hidden btn-x-flat h-10 min-h-[40px] px-2.5 font-mono text-xs">
+          Prev
+        </button>
+        <button type="button" id="preview-next" aria-label="Next page" class="hidden btn-x-flat h-10 min-h-[40px] px-2.5 font-mono text-xs">
+          Next
+        </button>
         <a id="preview-modal-download"
            href="#"
            download
-           class="btn btn-grad btn-sm min-h-[40px] gap-1.5 px-3 text-sm font-medium">
+           class="btn-x h-10 min-h-[40px] px-3 text-sm">
           {{ icon('download', 16) }}
           <span>Download</span>
         </a>
         <form method="dialog">
-          <button type="submit" class="btn btn-ghost btn-sm min-h-[40px] px-3 text-sm font-medium">Close</button>
+          <button type="submit" class="btn-x-flat h-10 min-h-[40px] px-3 text-sm">Close</button>
         </form>
       </div>
     </div>
-    <div id="preview-modal-body" class="flex max-h-[82dvh] items-center justify-center overflow-auto bg-base-100 p-3 sm:p-4"></div>
+    <div id="preview-modal-body" class="flex max-h-[82dvh] items-center justify-center overflow-auto bg-[var(--bg)] p-3 sm:p-4"></div>
   </dialog>
 
   <script>
     (function(){
-      var D=document,apply=function(s){var r=s==='light'?'light':'dark';D.documentElement.setAttribute('data-theme',r==='light'?'converza-light':'converza-dark');var m=D.querySelector('meta[name="color-scheme"]');if(m)m.content=r;};
+      var D=document,apply=function(s){var r=s==='dark'?'dark':'light';D.documentElement.setAttribute('data-theme',r==='dark'?'converza-dark':'converza-light');var m=D.querySelector('meta[name="color-scheme"]');if(m)m.content=r;};
       var tg=D.getElementById('theme-toggle');
-      if(tg)tg.addEventListener('click',function(){var n=D.documentElement.getAttribute('data-theme')==='converza-light'?'dark':'light';apply(n);try{localStorage.setItem('theme',n);}catch(e){}});
+      if(tg)tg.addEventListener('click',function(){var n=D.documentElement.getAttribute('data-theme')==='converza-dark'?'light':'dark';apply(n);try{localStorage.setItem('theme',n);}catch(e){}});
       window.addEventListener('storage',function(e){if(e.key==='theme'&&(e.newValue==='light'||e.newValue==='dark'))apply(e.newValue);});
       var im=D.getElementById('info-modal'),sd=D.getElementById('status-dot-btn');
       if(sd&&im&&im.showModal)sd.addEventListener('click',function(){im.showModal();});
