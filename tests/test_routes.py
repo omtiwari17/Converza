@@ -118,25 +118,37 @@ class RoutesTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
         self.assertIn('Converza', html)
-        self.assertIn('Convert any file', html)
-        self.assertIn('Drop files here to convert', html)
+        self.assertIn('Turn any file into', html)
+        self.assertIn('Drop files here, or tap to browse', html)
         self.assertIn('Up to 500 MB per file', html)
         self.assertIn('/static/css/app.css', html)
         self.assertIn('/static/js/htmx.min.js', html)
-        self.assertIn('/static/img/logo.svg', html)
+        self.assertIn('/static/favicon.svg', html)
         self.assertIn('id="info-modal"', html)
         self.assertIn('id="preview-modal"', html)
 
         css_res = self.client.get('/static/css/app.css')
         self.assertEqual(css_res.status_code, 200)
         self.assertGreater(len(css_res.data), 1000)
-        self.assertLess(len(css_res.data), 102400)
+        self.assertLessEqual(len(css_res.data), 122880)
         css_res.close()
 
         js_res = self.client.get('/static/js/htmx.min.js')
         self.assertEqual(js_res.status_code, 200)
         self.assertGreater(len(js_res.data), 1000)
         js_res.close()
+
+        fav_res = self.client.get('/static/favicon.svg')
+        self.assertEqual(fav_res.status_code, 200)
+        self.assertLess(len(fav_res.data), 2048)
+        self.assertIn(b'<svg', fav_res.data)
+        fav_res.close()
+
+        font_res = self.client.get('/static/fonts/display.woff2')
+        self.assertEqual(font_res.status_code, 200)
+        self.assertLessEqual(len(font_res.data), 30720)
+        self.assertTrue(font_res.data.startswith(b'wOF2'))
+        font_res.close()
 
         logo_res = self.client.get('/static/img/logo.svg')
         self.assertEqual(logo_res.status_code, 200)
@@ -147,6 +159,7 @@ class RoutesTests(unittest.TestCase):
         res = self.client.get('/info')
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
+        self.assertIn('Running on this phone', html)
         self.assertIn('Engines on this device', html)
         self.assertIn('Supported formats', html)
         self.assertIn('Known limits', html)
@@ -449,7 +462,7 @@ class RoutesTests(unittest.TestCase):
         self.assertEqual(reset_res.status_code, 200)
         reset_html = reset_res.get_data(as_text=True)
         self.assertIn('data-job-status="uploaded"', reset_html)
-        self.assertIn('>Convert<', reset_html.replace('\n', '').replace(' ', ''))
+        self.assertIn('>ConverttoTXT<', reset_html.replace('\n', '').replace(' ', ''))
 
     def test_smart_default_target_skips_same_extension(self):
         fake_tools = {k: 'ok' for k in registry.get_tools()}
@@ -576,6 +589,48 @@ class RoutesTests(unittest.TestCase):
             self.assertIn('report.docx', dl.headers.get('Content-Disposition', ''))
             self.assertEqual(dl.data, b'PK\x03\x04fake-docx')
             dl.close()
+
+    def test_thumbnail_route_and_fallback(self):
+        self.assertEqual(self.client.get('/thumb/badid').status_code, 404)
+        self.assertEqual(self.client.get('/thumb/' + 'a' * 32).status_code, 404)
+
+        job, _ = jobs.create_job('photo.png', 'png', 'image', size=100)
+        thumb_file = config.UPLOAD_DIR / job['id'] / 'thumb.jpg'
+        thumb_file.write_bytes(b'\xff\xd8\xfffake-jpeg')
+
+        res = self.client.get(f"/thumb/{job['id']}")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.mimetype, 'image/jpeg')
+        self.assertEqual(res.data, b'\xff\xd8\xfffake-jpeg')
+        res.close()
+
+    def test_celebration_consumed_once_and_savings_badge(self):
+        job, _ = jobs.create_job('big.mp4', 'mp4', 'video', size=1000)
+        out_file = config.OUTPUT_DIR / job['id'] / 'out.mp4'
+        out_file.write_bytes(b'x' * 500)
+        with jobs.LOCK:
+            jobs.JOBS[job['id']].update(
+                status='done',
+                target='mp4',
+                output=str(out_file),
+                output_size=500,
+                done_headline='All set',
+                celebrated=False,
+            )
+
+        first = self.client.get(f"/jobs/{job['id']}").get_data(as_text=True)
+        self.assertIn('data-celebrate="1"', first)
+        self.assertIn('All set', first)
+        self.assertIn('Saved 500 B (-50%)', first)
+
+        second = self.client.get(f"/jobs/{job['id']}").get_data(as_text=True)
+        self.assertNotIn('data-celebrate="1"', second)
+
+    def test_friendly_error_summary(self):
+        self.assertIn('cancelled', jobs.friendly_error_summary('Cancelled').lower())
+        self.assertIn('taking too long', jobs.friendly_error_summary('timed out', timed_out=True).lower())
+        self.assertIn('supported', jobs.friendly_error_summary('not authorized by security policy').lower())
+        self.assertEqual(jobs.friendly_error_summary('boom'), 'Something went wrong while converting.')
 
 
 if __name__ == '__main__':

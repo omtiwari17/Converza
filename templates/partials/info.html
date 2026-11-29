@@ -16,10 +16,36 @@
 </section>
 
 <section class="space-y-2">
+  <h3 class="text-[14px] font-semibold">Running on this phone</h3>
+  <div class="space-y-2 rounded-xl border border-base-300 bg-base-100 p-3 text-[13px]">
+    <p class="font-medium text-base-content">
+      This session: {{ phone.converted_count }} file{% if phone.converted_count != 1 %}s{% endif %} converted, {{ phone.processed_size }} processed
+    </p>
+    <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-muted">
+      {% if phone.disk_free %}
+      <span>Free storage: <strong class="font-medium text-base-content">{{ phone.disk_free }}</strong></span>
+      {% endif %}
+      {% if phone.cpu_load %}
+      <span>CPU load: <strong class="font-medium text-base-content">{{ phone.cpu_load }}</strong></span>
+      {% endif %}
+      <span>Uptime: <strong class="font-medium text-base-content">{{ phone.uptime }}</strong></span>
+      <span>Python: <strong class="font-medium text-base-content">{{ phone.python_version }}</strong></span>
+    </div>
+    {% if phone.tool_versions %}
+    <div class="border-t border-base-300 pt-2 text-[12px] text-muted space-y-0.5">
+      {% for tv in phone.tool_versions %}
+      <p class="truncate"><span class="font-medium text-base-content">{{ tv.name }}:</span> {{ tv.version }}</p>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="space-y-2">
   <h3 class="text-[14px] font-semibold">Supported formats</h3>
   <div class="space-y-2">
     {% for item in capabilities %}
-    <details name="supported-formats" class="rounded-xl border border-base-300 bg-base-100 px-3">
+    <details name="supported-formats" data-info-cat="{{ item.category }}" class="rounded-xl border border-base-300 bg-base-100 px-3">
       <summary class="flex h-12 min-h-[48px] cursor-pointer items-center justify-between text-[14px] font-medium">
         <span>{% if item.category == 'pdf' %}PDF{% else %}{{ item.category | capitalize }}{% endif %}</span>
         {{ icon('chevron-down', 18, 'chevron-icon text-muted') }}

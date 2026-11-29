@@ -148,6 +148,7 @@ def get_tools() -> dict[str, str | bool | list[str] | None]:
     tesseract_bin = shutil.which('tesseract')
     return {
         'ffmpeg': shutil.which('ffmpeg'),
+        'ffprobe': shutil.which('ffprobe'),
         'magick': magick_bin,
         'magick_pdf': _can_magick_write_pdf(magick_bin),
         'tesseract': tesseract_bin,
@@ -156,6 +157,7 @@ def get_tools() -> dict[str, str | bool | list[str] | None]:
         'pdftoppm': shutil.which('pdftoppm'),
         'pdftotext': shutil.which('pdftotext'),
         'pdftohtml': shutil.which('pdftohtml'),
+        'pdfinfo': shutil.which('pdfinfo'),
     }
 
 
@@ -232,6 +234,113 @@ def engine_statuses() -> list[dict[str, str | bool]]:
 def all_engines_ready() -> bool:
     """Return True if every converter engine is available on this device."""
     return all(bool(row['ready']) for row in engine_statuses())
+
+
+def _first_line(cmd: list[str]) -> str | None:
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        text = (res.stdout or res.stderr or '').strip()
+        return text.splitlines()[0].strip() if text else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+@lru_cache(maxsize=1)
+def tool_versions() -> list[dict[str, str]]:
+    """Return short version strings for installed converter binaries."""
+    tools = get_tools()
+    specs = [
+        ('FFmpeg', tools.get('ffmpeg'), ['-version']),
+        ('ImageMagick', tools.get('magick'), ['-version']),
+        ('Pandoc', tools.get('pandoc'), ['--version']),
+        ('Poppler', tools.get('pdftoppm') or tools.get('pdftotext'), ['-v']),
+        ('Tesseract', tools.get('tesseract'), ['--version']),
+    ]
+    rows: list[dict[str, str]] = []
+    for label, binary, flag in specs:
+        if not binary:
+            continue
+        line = _first_line([str(binary), *flag])
+        if line:
+            rows.append({'name': label, 'version': line[:64]})
+    return rows
+
+
+def probe_duration(src: str | Path) -> float | None:
+    """Return media duration in seconds using ffprobe, or None if unavailable."""
+    ffprobe = get_tools().get('ffprobe')
+    if not ffprobe:
+        return None
+    try:
+        res = subprocess.run(
+            [str(ffprobe), '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(src)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            val = float(res.stdout.strip())
+            return val if val > 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return None
+
+
+def probe_pdf_pages(src: str | Path) -> int | None:
+    """Return PDF page count using pdfinfo, or None if unavailable."""
+    pdfinfo = get_tools().get('pdfinfo')
+    if not pdfinfo:
+        return None
+    try:
+        res = subprocess.run(
+            [str(pdfinfo), str(src)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if res.returncode == 0:
+            for line in res.stdout.splitlines():
+                if line.lower().startswith('pages:'):
+                    count = int(line.split(':', 1)[1].strip())
+                    return count if count > 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return None
+
+
+def build_thumb_cmd(category: str, src: str | Path, thumb_path: str | Path) -> tuple[list[str], str] | None:
+    """Return (cmd, output_path) for generating a 160px thumbnail, or None if unsupported."""
+    tools = get_tools()
+    src_str = str(src)
+    out_str = str(thumb_path)
+    if category == 'image':
+        magick = tools.get('magick')
+        if not magick:
+            return None
+        return [
+            str(magick), src_str, '-auto-orient',
+            '-thumbnail', '160x160^', '-gravity', 'center', '-extent', '160x160',
+            '-quality', '70', out_str,
+        ], out_str
+    if category == 'pdf':
+        pdftoppm = tools.get('pdftoppm')
+        if not pdftoppm:
+            return None
+        stem = str(Path(thumb_path).with_suffix(''))
+        return [
+            str(pdftoppm), '-jpeg', '-r', '40', '-f', '1', '-l', '1',
+            '-singlefile', '-scale-to-x', '160', '-scale-to-y', '-1',
+            src_str, stem,
+        ], f'{stem}.jpg'
+    if category == 'video':
+        ffmpeg = tools.get('ffmpeg')
+        if not ffmpeg:
+            return None
+        return [
+            str(ffmpeg), '-ss', '1', '-i', src_str,
+            '-frames:v', '1', '-vf', 'scale=160:-2', '-y', out_str,
+        ], out_str
+    return None
 
 
 def validate_options(raw_options: dict | None) -> dict[str, str]:
@@ -377,6 +486,7 @@ def build_steps(
     *,
     require_tool: bool = True,
     options: dict | None = None,
+    progress_pipe: bool = False,
 ) -> tuple[list[list[str]], str]:
     """Build one or more sequential subprocess argument lists for a conversion."""
     if category == 'pdf' and target in ('docx', 'md', 'odt', 'epub'):
@@ -403,6 +513,8 @@ def build_steps(
         require_tool=require_tool,
         options=options,
     )
+    if progress_pipe and category in ('video', 'audio') and len(cmd) >= 2:
+        cmd = [cmd[0], '-progress', 'pipe:1', '-nostats', *cmd[1:]]
     return [cmd], out
 
 

@@ -245,6 +245,31 @@ class RegistryTests(unittest.TestCase):
             self.assertTrue(Path(out).is_file())
             self.assertIn('Hello Converza', Path(out).read_text(encoding='utf-8'))
 
+    def test_build_thumb_cmd_and_progress_pipe(self):
+        fake_tools = {k: None for k in registry.get_tools()}
+        fake_tools.update({'magick': '/usr/bin/magick', 'pdftoppm': '/usr/bin/pdftoppm', 'ffmpeg': '/usr/bin/ffmpeg'})
+        with mock.patch('registry.get_tools', return_value=fake_tools):
+            img_cmd = registry.build_thumb_cmd('image', 'in.png', 'thumb.jpg')
+            self.assertIsNotNone(img_cmd)
+            self.assertEqual(img_cmd[0][0], '/usr/bin/magick')
+            self.assertEqual(img_cmd[1], 'thumb.jpg')
+
+            pdf_cmd = registry.build_thumb_cmd('pdf', 'in.pdf', 'thumb.jpg')
+            self.assertIsNotNone(pdf_cmd)
+            self.assertEqual(pdf_cmd[0][:4], ['/usr/bin/pdftoppm', '-jpeg', '-r', '40'])
+            self.assertIn('-singlefile', pdf_cmd[0])
+
+            vid_cmd = registry.build_thumb_cmd('video', 'in.mp4', 'thumb.jpg')
+            self.assertIsNotNone(vid_cmd)
+            self.assertEqual(vid_cmd[0][0], '/usr/bin/ffmpeg')
+
+            self.assertIsNone(registry.build_thumb_cmd('audio', 'in.mp3', 'thumb.jpg'))
+
+            steps, _ = registry.build_steps('video', 'in.mp4', 'out', 'mp4', progress_pipe=True)
+            self.assertIn('-progress', steps[0])
+            self.assertIn('pipe:1', steps[0])
+            self.assertIn('-nostats', steps[0])
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

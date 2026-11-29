@@ -1,33 +1,45 @@
 {% from '_icons.html' import icon -%}
 {%- set is_locked = job.status in ('queued', 'running', 'done') -%}
+{%- set cat_class = 'cat-doc' if job.category == 'document' else 'cat-' ~ job.category -%}
+{%- set active_target = job.target or job.default_target -%}
 <article id="job-{{ job.id }}"
          data-job-id="{{ job.id }}"
          data-job-category="{{ job.category }}"
          data-job-status="{{ job.status }}"
-         class="card-enter spec-card space-y-3 rounded-2xl border border-base-300 bg-base-200 p-4"
+         {% if job.celebrate %}data-celebrate="1"{% endif %}
+         class="card-x {{ cat_class }} {% if job.status == 'error' %}card-error-tint{% endif %} {% if job.celebrate %}done-glow{% endif %} {% if job.status == 'uploaded' %}anim-card-in{% endif %} relative space-y-3 p-4"
          {% if oob %}hx-swap-oob="outerHTML"{% endif %}
          {% if job.status in ('queued', 'running') %}
          hx-get="/jobs/{{ job.id }}"
          hx-trigger="every 1s"
          hx-swap="outerHTML"
          {% endif %}>
-  <!-- Header Row -->
+  <!-- Signature A -> B Header Row -->
   <div class="flex items-center gap-3">
-    <div class="cat-chip-{{ job.category }} flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px]">
+    <div class="cat-tile relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-[12px]">
       {% if job.category == 'video' %}
-        {{ icon('film', 20) }}
+        {{ icon('film', 24) }}
       {% elif job.category == 'audio' %}
-        {{ icon('music', 20) }}
+        {{ icon('music', 24) }}
       {% elif job.category == 'image' %}
-        {{ icon('image', 20) }}
+        {{ icon('image', 24) }}
       {% elif job.category == 'document' %}
-        {{ icon('file-text', 20) }}
+        {{ icon('file-text', 24) }}
       {% else %}
-        {{ icon('file', 20) }}
+        {{ icon('file', 24) }}
+      {% endif %}
+      {% if job.has_thumb %}
+      <img src="/thumb/{{ job.id }}"
+           alt=""
+           loading="lazy"
+           width="56"
+           height="56"
+           onerror="this.remove()"
+           class="absolute inset-0 h-full w-full object-cover">
       {% endif %}
     </div>
 
-    <div class="min-w-0 flex-1">
+    <div class="min-w-0 flex-1 space-y-1">
       <p data-job-name class="flex min-w-0 items-baseline text-[16px] font-medium leading-snug" title="{{ job.name }}">
         {%- set suffix = '.' ~ job.ext -%}
         {%- if job.ext and job.name.lower().endswith(suffix) -%}
@@ -36,16 +48,24 @@
           <span class="truncate">{{ job.name }}</span>
         {%- endif -%}
       </p>
-      <p class="mt-0.5 text-[14px] text-muted tabular-nums">
-        <span class="font-mono uppercase">{{ job.ext }}</span> · {{ job.size | format_size }}
-      </p>
+      <div class="flex flex-wrap items-center gap-1.5 text-[13px] text-muted tabular-nums">
+        <span class="cat-badge rounded-md px-1.5 py-0.5 font-mono text-[12px] font-semibold uppercase">{{ job.ext }}</span>
+        <svg width="26" height="12" viewBox="0 0 26 12" fill="none" class="shrink-0 text-muted" aria-hidden="true">
+          <line x1="1" y1="6" x2="21" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" class="{% if job.status == 'running' %}arrow-dash-active text-primary{% endif %}"/>
+          <path d="M18 2.5L22 6L18 9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="{% if job.status == 'running' %}text-primary{% endif %}"/>
+        </svg>
+        <span data-target-badge class="target-badge chip-grad rounded-md px-1.5 py-0.5 font-mono text-[12px] font-semibold uppercase">
+          {{ target_label(active_target) if active_target else '?' }}
+        </span>
+        <span class="ml-1">{{ job.size | format_size }}</span>
+      </div>
     </div>
 
     <button type="button"
             data-remove-job
             hx-delete="/jobs/{{ job.id }}"
             hx-target="#job-{{ job.id }}"
-            hx-swap="outerHTML"
+            hx-swap="outerHTML swap:200ms"
             aria-label="Remove file"
             {% if job.status == 'running' %}disabled{% endif %}
             class="btn btn-ghost btn-square h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 rounded-xl">
@@ -68,10 +88,11 @@
                  id="t-{{ job.id }}-{{ t }}"
                  name="target"
                  value="{{ t }}"
-                 {% if t == job.default_target %}checked{% endif %}
-                 class="peer sr-only">
+                 data-target-label="{{ target_label(t) }}"
+                 {% if t == active_target %}checked{% endif %}
+                 class="chip-radio sr-only">
           <label for="t-{{ job.id }}-{{ t }}"
-                 class="inline-flex h-10 min-h-[40px] cursor-pointer items-center rounded-full border border-base-300 px-4 text-[14px] font-medium peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-content peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+                 class="chip-label inline-flex h-10 min-h-[40px] cursor-pointer items-center rounded-full border border-base-300 px-4 text-[14px] font-medium">
             {{ target_label(t) }}
           </label>
         </div>
@@ -152,11 +173,11 @@
     </details>
     {% endif %}
 
-    <!-- Card Bottom Action Area (State Machine) -->
+    <!-- Card Bottom Action Area -->
     <div aria-live="polite" class="space-y-2.5 pt-1">
       {% if job.status == 'uploaded' %}
-        <button type="submit" class="btn btn-primary h-12 min-h-[48px] w-full rounded-xl text-[16px] font-medium">
-          Convert
+        <button type="submit" data-ready-btn class="btn btn-grad h-12 min-h-[48px] w-full rounded-xl text-[16px] font-medium">
+          Convert{% if active_target %} to {{ target_label(active_target) }}{% endif %}
         </button>
 
       {% elif job.status == 'queued' %}
@@ -177,9 +198,17 @@
       {% elif job.status == 'running' %}
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2 text-[14px]">
-            <span class="font-medium">Converting...</span>
+            <span data-rotating-status="{{ job.category }}" class="font-medium">
+              {%- if job.elapsed_secs < 1 -%}Starting...{%- else -%}Converting...{%- endif -%}
+            </span>
             <div class="flex items-center gap-2">
-              <span class="font-mono text-muted tabular-nums">{{ job.elapsed_str }}</span>
+              <span class="font-mono text-[13px] text-muted tabular-nums">
+                {%- if job.progress is not none -%}
+                  {{ job.progress }}%{% if job.speed %} · {{ job.speed }}{% endif %}{% if job.eta_str %} · about {{ job.eta_str }} left{% endif %}
+                {%- else -%}
+                  {{ job.elapsed_str }}
+                {%- endif -%}
+              </span>
               <button type="button"
                       hx-post="/jobs/{{ job.id }}/cancel"
                       hx-target="#job-{{ job.id }}"
@@ -189,24 +218,49 @@
               </button>
             </div>
           </div>
-          <progress class="progress progress-primary h-2 w-full" aria-label="Converting {{ job.name }}"></progress>
+          {% if job.progress is not none %}
+          <div class="bar" role="progressbar" aria-valuenow="{{ job.progress }}" aria-valuemin="0" aria-valuemax="100" aria-label="Converting {{ job.name }}">
+            <i style="--p:{{ job.progress }}%"></i>
+          </div>
+          {% else %}
+          <div class="bar indeterminate" role="progressbar" aria-label="Converting {{ job.name }}">
+            <i></i>
+          </div>
+          {% endif %}
         </div>
 
       {% elif job.status == 'done' %}
         <div class="flex items-center justify-between gap-2 text-[14px]">
           <div class="flex items-center gap-2 font-medium text-success">
-            {{ icon('check-circle', 20) }}
-            <span>Done</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="{% if job.celebrate %}check-draw{% endif %} shrink-0" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>
+            </svg>
+            <span>{{ job.done_headline or 'Done!' }}</span>
           </div>
-          <span class="text-muted tabular-nums">{{ (job.output_size or job.size) | format_size }}</span>
+          <div class="flex items-center gap-2">
+            {% if job.preview_kind == 'image' %}
+            <img src="/jobs/{{ job.id }}/media"
+                 alt=""
+                 width="28"
+                 height="28"
+                 loading="lazy"
+                 class="h-7 w-7 rounded object-cover border border-base-300">
+            {% endif %}
+            <span class="text-muted tabular-nums">{{ (job.output_size or job.size) | format_size }}</span>
+            {% if job.savings_label %}
+            <span class="rounded-full px-2 py-0.5 text-[12px] font-medium {% if job.savings_kind == 'saved' %}bg-success/15 text-success{% else %}bg-base-300 text-muted{% endif %}">
+              {{ job.savings_label }}
+            </span>
+            {% endif %}
+          </div>
         </div>
 
         <div class="flex flex-col gap-2 sm:flex-row">
           <a href="/download/{{ job.id }}"
              download
-             class="btn btn-primary h-12 min-h-[48px] flex-1 gap-2 rounded-xl text-[16px] font-medium">
+             class="btn btn-grad h-12 min-h-[48px] flex-1 gap-2 rounded-xl text-[16px] font-medium">
             {{ icon('download', 20) }}
-            <span>{% if job.preview_kind == 'pages' %}Download ZIP{% else %}Download{% endif %}</span>
+            <span>{% if job.preview_kind == 'pages' %}Download ZIP{% else %}Download{% if job.target %} {{ target_label(job.target) }}{% endif %}{% endif %}</span>
           </a>
           <button type="button"
                   hx-post="/jobs/{{ job.id }}/reset"
@@ -247,12 +301,12 @@
         <div class="space-y-1 text-[14px]">
           <div class="flex items-center gap-2 font-medium text-error">
             {{ icon('alert-circle', 20) }}
-            <span>Conversion failed</span>
+            <span>That didn't work</span>
           </div>
-          <p class="line-clamp-2 text-muted">{{ job.error }}</p>
+          <p class="line-clamp-2 text-muted">{{ job.error_summary or job.error }}</p>
         </div>
 
-        <button type="submit" class="btn btn-primary h-12 min-h-[48px] w-full rounded-xl text-[16px] font-medium">
+        <button type="submit" class="btn btn-grad h-12 min-h-[48px] w-full rounded-xl text-[16px] font-medium">
           Retry
         </button>
 

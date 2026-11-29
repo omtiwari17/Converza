@@ -16,6 +16,13 @@ from werkzeug.utils import secure_filename
 from config import CONVERT_TIMEOUT, JOB_TTL_SECONDS, OUTPUT_DIR, UPLOAD_DIR
 import registry
 
+_START_TIME = time.time()
+_SESSION_CONVERTED = 0
+_SESSION_BYTES = 0
+_THUMB_SEM = threading.Semaphore(1)
+_DONE_HEADLINES = ('Done!', 'Fresh off the press', 'All set', 'Ready to go')
+_REAL_POPEN = subprocess.Popen
+
 JOBS: dict[str, dict] = {}
 LOCK = threading.Lock()
 POOL = ThreadPoolExecutor(max_workers=1)
@@ -23,6 +30,28 @@ _ACTIVE_PROCS: dict[str, subprocess.Popen] = {}
 _CANCELLED_JOBS: set[str] = set()
 _CLEANUP_STARTED = False
 _CLEANUP_LOCK = threading.Lock()
+
+
+def session_stats() -> dict[str, int]:
+    """Return process uptime and in-memory conversion counters for this session."""
+    with LOCK:
+        return {
+            'converted_count': _SESSION_CONVERTED,
+            'processed_bytes': _SESSION_BYTES,
+            'uptime_seconds': max(0, int(time.time() - _START_TIME)),
+        }
+
+
+def friendly_error_summary(raw_error: str | None, *, timed_out: bool = False) -> str:
+    """Map technical stderr/errors to a plain one-sentence message."""
+    if timed_out or raw_error == 'Timed out':
+        return 'This one is taking too long for the phone. Try a smaller file.'
+    if raw_error == 'Cancelled':
+        return 'Conversion was cancelled.'
+    low = (raw_error or '').lower()
+    if 'policy' in low or 'unsupported' in low or 'not authorized' in low:
+        return "That format combination isn't supported."
+    return 'Something went wrong while converting.'
 
 
 def is_valid_job_id(job_id: str) -> bool:
@@ -63,6 +92,11 @@ def create_job(orig_name: str, category: str, ext: str, size: int = 0) -> tuple[
         'created': time.time(),
         'started_at': None,
         'elapsed': None,
+        'progress': None,
+        'speed': None,
+        'eta_seconds': None,
+        'celebrated': False,
+        'done_headline': None,
     }
     with LOCK:
         JOBS[job_id] = record
@@ -145,6 +179,52 @@ def _finalize_output(job_id: str, category: str, target: str, out_path: str | Pa
     return final_path, []
 
 
+def mark_celebrated(job_id: str) -> bool:
+    """Atomically return True once on the first render of a finished job."""
+    with LOCK:
+        job = JOBS.get(job_id)
+        if job is None or job['status'] != 'done' or job.get('celebrated'):
+            return False
+        job['celebrated'] = True
+        return True
+
+
+def ensure_thumbnail(job_id: str) -> Path | None:
+    """Lazily generate and cache a 160px JPEG thumbnail for an uploaded job."""
+    job = get_job(job_id)
+    if job is None:
+        return None
+    up_dir = UPLOAD_DIR / job_id
+    thumb_path = up_dir / 'thumb.jpg'
+    if thumb_path.is_file():
+        return thumb_path
+    src_path = up_dir / f"in.{job['ext']}"
+    if not src_path.is_file():
+        return None
+
+    spec = registry.build_thumb_cmd(job['category'], src_path, thumb_path)
+    if spec is None:
+        return None
+    cmd, expected_out = spec
+
+    with _THUMB_SEM:
+        if thumb_path.is_file():
+            return thumb_path
+        try:
+            res = subprocess.run(cmd, capture_output=True, timeout=10)
+            if (res.returncode != 0 or not Path(expected_out).is_file()) and job['category'] == 'video':
+                fallback_cmd = [('-ss', '0') if idx == 1 else (arg,) for idx, arg in enumerate(cmd)]
+                flat = [item for tup in fallback_cmd for item in tup]
+                if len(flat) > 2 and flat[1] == '-ss' and flat[2] == '1':
+                    flat[2] = '0'
+                subprocess.run(flat, capture_output=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    out = Path(expected_out)
+    return out if out.is_file() else None
+
+
 def get_job_page_path(job_id: str, page_num: int) -> Path | None:
     """Return the resolved Path for a 1-based multi-page output, or None if invalid."""
     job = get_job(job_id)
@@ -169,6 +249,89 @@ def _normalize_stage_html(cmd: list[str]) -> None:
                 alt.replace(expected)
 
 
+def _communicate_with_progress(
+    job_id: str,
+    proc: subprocess.Popen,
+    step_cmd: list[str],
+    category: str,
+    target: str,
+    duration: float | None,
+    total_pages: int | None,
+) -> tuple[bytes, bytes]:
+    """Wait for subprocess completion while updating live progress when supported."""
+    if not isinstance(proc, _REAL_POPEN):
+        return proc.communicate(timeout=CONVERT_TIMEOUT)
+
+    # Real ffmpeg -progress pipe:1 reader
+    if '-progress' in step_cmd and duration and duration > 0 and proc.stdout is not None:
+        stderr_chunks: list[bytes] = []
+
+        def _drain_stderr() -> None:
+            if proc.stderr is None:
+                return
+            try:
+                while True:
+                    chunk = proc.stderr.read(4096)
+                    if not chunk:
+                        break
+                    stderr_chunks.append(chunk)
+            except OSError:
+                pass
+
+        err_thread = threading.Thread(target=_drain_stderr, daemon=True)
+        err_thread.start()
+        deadline = time.monotonic() + CONVERT_TIMEOUT
+        speed_val: str | None = None
+
+        try:
+            for raw_line in iter(proc.stdout.readline, b''):
+                if time.monotonic() > deadline:
+                    raise subprocess.TimeoutExpired(step_cmd, CONVERT_TIMEOUT)
+                line = raw_line.decode(errors='ignore').strip()
+                if line.startswith('speed='):
+                    spd = line.split('=', 1)[1].strip()
+                    if spd and spd != 'N/A':
+                        speed_val = spd
+                elif line.startswith('out_time_ms='):
+                    val_str = line.split('=', 1)[1].strip()
+                    if val_str.isdigit():
+                        secs = int(val_str) / 1_000_000.0
+                        pct = max(0, min(99, int((secs / duration) * 100)))
+                        eta: int | None = None
+                        if speed_val and speed_val.endswith('x'):
+                            try:
+                                mult = float(speed_val[:-1])
+                                if mult > 0:
+                                    eta = max(0, int((duration - secs) / mult))
+                            except ValueError:
+                                eta = None
+                        with LOCK:
+                            if job_id in JOBS:
+                                JOBS[job_id].update(progress=pct, speed=speed_val, eta_seconds=eta)
+            remaining = max(1.0, deadline - time.monotonic())
+            proc.wait(timeout=remaining)
+        finally:
+            err_thread.join(timeout=1.0)
+        return b'', b''.join(stderr_chunks)
+
+    # Real pdftoppm page-count progress poller
+    if registry.is_multipage_target(category, target) and total_pages and total_pages > 0:
+        dst_base = OUTPUT_DIR / job_id / 'out'
+        deadline = time.monotonic() + CONVERT_TIMEOUT
+        while proc.poll() is None:
+            if time.monotonic() > deadline:
+                raise subprocess.TimeoutExpired(step_cmd, CONVERT_TIMEOUT)
+            pages = registry.collect_multipage_outputs(dst_base, target)
+            pct = max(0, min(99, int((len(pages) / total_pages) * 100)))
+            with LOCK:
+                if job_id in JOBS:
+                    JOBS[job_id]['progress'] = pct
+            time.sleep(0.25)
+        return proc.communicate(timeout=5)
+
+    return proc.communicate(timeout=CONVERT_TIMEOUT)
+
+
 def run_job(job_id: str, cmd_or_steps: list[str] | list[list[str]], out_path: str | Path, category: str, target: str) -> None:
     """Execute one or more conversion commands sequentially and update job state."""
     steps: list[list[str]] = (
@@ -180,8 +343,17 @@ def run_job(job_id: str, cmd_or_steps: list[str] | list[list[str]], out_path: st
             _CANCELLED_JOBS.discard(job_id)
             return
         started = time.time()
+        in_ext = job['ext']
+        in_size = job['size']
         job['status'] = 'running'
         job['started_at'] = started
+        job['progress'] = None
+        job['speed'] = None
+        job['eta_seconds'] = None
+
+    src_path = UPLOAD_DIR / job_id / f'in.{in_ext}'
+    duration = registry.probe_duration(src_path) if category in ('video', 'audio') else None
+    total_pages = registry.probe_pdf_pages(src_path) if registry.is_multipage_target(category, target) else None
 
     proc: subprocess.Popen | None = None
     try:
@@ -194,7 +366,9 @@ def run_job(job_id: str, cmd_or_steps: list[str] | list[list[str]], out_path: st
                     raise InterruptedError('Cancelled')
                 _ACTIVE_PROCS[job_id] = proc
 
-            stdout, stderr = proc.communicate(timeout=CONVERT_TIMEOUT)
+            stdout, stderr = _communicate_with_progress(
+                job_id, proc, step_cmd, category, target, duration, total_pages
+            )
             with LOCK:
                 was_cancelled = job_id in _CANCELLED_JOBS
                 _ACTIVE_PROCS.pop(job_id, None)
@@ -219,7 +393,11 @@ def run_job(job_id: str, cmd_or_steps: list[str] | list[list[str]], out_path: st
         _CANCELLED_JOBS.discard(job_id)
         final_out, page_names = _finalize_output(job_id, category, target, out_path)
         out_size = final_out.stat().st_size if final_out.is_file() else None
+        headline = _DONE_HEADLINES[int(job_id[:8], 16) % len(_DONE_HEADLINES)]
         with LOCK:
+            global _SESSION_CONVERTED, _SESSION_BYTES
+            _SESSION_CONVERTED += 1
+            _SESSION_BYTES += (in_size or 0)
             if job_id in JOBS:
                 elapsed = max(0, int(time.time() - (JOBS[job_id].get('started_at') or time.time())))
                 JOBS[job_id].update(
@@ -228,6 +406,10 @@ def run_job(job_id: str, cmd_or_steps: list[str] | list[list[str]], out_path: st
                     output_size=out_size,
                     pages=page_names,
                     elapsed=elapsed,
+                    progress=100,
+                    eta_seconds=0,
+                    done_headline=headline,
+                    celebrated=False,
                     error=None,
                 )
     except subprocess.TimeoutExpired:
@@ -305,6 +487,11 @@ def reset_job(job_id: str) -> tuple[dict | None, str | None]:
             pages=[],
             started_at=None,
             elapsed=None,
+            progress=None,
+            speed=None,
+            eta_seconds=None,
+            celebrated=False,
+            done_headline=None,
         )
         return dict(job), None
 
@@ -329,6 +516,11 @@ def submit(job_id: str, cmd_or_steps: list[str] | list[list[str]], out_path: str
             pages=[],
             started_at=None,
             elapsed=None,
+            progress=None,
+            speed=None,
+            eta_seconds=None,
+            celebrated=False,
+            done_headline=None,
         )
         snapshot = dict(job)
 

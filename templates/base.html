@@ -6,33 +6,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem('theme');
-        if (!saved) {
-          saved = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        }
-        var theme = saved === 'light' ? 'converza-light' : 'converza-dark';
-        document.documentElement.setAttribute('data-theme', theme);
-        var meta = document.querySelector('meta[name="color-scheme"]');
-        if (meta) meta.content = saved === 'light' ? 'light' : 'dark';
-      } catch (e) {}
-    })();
+    (function(){try{var s=localStorage.getItem('theme')||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'),l=s==='light';document.documentElement.setAttribute('data-theme',l?'converza-light':'converza-dark');var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=l?'light':'dark';}catch(e){}})();
   </script>
   <title>{% block title %}Converza{% endblock %}</title>
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <script src="{{ url_for('static', filename='js/htmx.min.js') }}" defer></script>
 </head>
-<body class="bg-base-100 text-base-content antialiased">
+<body class="text-base-content antialiased">
   <div class="flex min-h-dvh flex-col">
-    <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100" style="padding-top: env(safe-area-inset-top, 0px);">
+    <header class="anim-header sticky top-0 z-30 border-b border-base-300 bg-base-100" style="padding-top: env(safe-area-inset-top, 0px);">
       <div class="mx-auto flex h-14 w-full max-w-[640px] items-center justify-between px-4 md:px-6">
         <a href="/" class="flex items-center gap-2.5 text-base-content no-underline">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-primary" aria-hidden="true">
-            <path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="logo-mark shrink-0" aria-hidden="true">
+            <defs>
+              <linearGradient id="logo-grad" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#38bdf8"/>
+                <stop offset="100%" stop-color="#818cf8"/>
+              </linearGradient>
+            </defs>
+            <path stroke="url(#logo-grad)" d="m16 3 4 4-4 4"/>
+            <path stroke="url(#logo-grad)" d="M20 7H4"/>
+            <path stroke="url(#logo-grad)" d="m8 21-4-4 4-4"/>
+            <path stroke="url(#logo-grad)" d="M4 17h16"/>
           </svg>
-          <span class="text-[18px] font-semibold tracking-tight">Converza</span>
+          <span class="font-display text-[18px] font-semibold">Converza</span>
         </a>
 
         <div class="flex items-center gap-1">
@@ -68,7 +66,7 @@
     <div class="modal-box max-h-[85vh] overflow-y-auto rounded-t-[24px] border border-base-300 bg-base-200 p-4 sm:rounded-2xl">
       <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-base-300 sm:hidden" aria-hidden="true"></div>
       <div class="mb-4 flex items-center justify-between gap-3">
-        <h2 id="info-modal-title" class="text-[18px] font-semibold">About Converza</h2>
+        <h2 id="info-modal-title" class="font-display text-[18px] font-semibold">About Converza</h2>
         <form method="dialog">
           <button type="submit" aria-label="Close" class="btn btn-ghost btn-square h-11 min-h-[44px] w-11 min-w-[44px] rounded-xl">
             {{ icon('x', 20) }}
@@ -97,7 +95,7 @@
         <a id="preview-modal-download"
            href="#"
            download
-           class="btn btn-primary btn-sm min-h-[40px] gap-1.5 px-3 text-sm font-medium">
+           class="btn btn-grad btn-sm min-h-[40px] gap-1.5 px-3 text-sm font-medium">
           {{ icon('download', 16) }}
           <span>Download</span>
         </a>
@@ -110,39 +108,13 @@
   </dialog>
 
   <script>
-    (function () {
-      function applyTheme(scheme) {
-        var resolved = scheme === 'light' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', resolved === 'light' ? 'converza-light' : 'converza-dark');
-        var meta = document.querySelector('meta[name="color-scheme"]');
-        if (meta) meta.content = resolved;
-      }
-
-      var toggle = document.getElementById('theme-toggle');
-      if (toggle) {
-        toggle.addEventListener('click', function () {
-          var current = document.documentElement.getAttribute('data-theme') === 'converza-light' ? 'light' : 'dark';
-          var next = current === 'light' ? 'dark' : 'light';
-          applyTheme(next);
-          try {
-            localStorage.setItem('theme', next);
-          } catch (e) {}
-        });
-      }
-
-      window.addEventListener('storage', function (ev) {
-        if (ev.key === 'theme' && (ev.newValue === 'light' || ev.newValue === 'dark')) {
-          applyTheme(ev.newValue);
-        }
-      });
-
-      var infoModal = document.getElementById('info-modal');
-      var statusDotBtn = document.getElementById('status-dot-btn');
-      if (statusDotBtn && infoModal && typeof infoModal.showModal === 'function') {
-        statusDotBtn.addEventListener('click', function () {
-          infoModal.showModal();
-        });
-      }
+    (function(){
+      var D=document,apply=function(s){var r=s==='light'?'light':'dark';D.documentElement.setAttribute('data-theme',r==='light'?'converza-light':'converza-dark');var m=D.querySelector('meta[name="color-scheme"]');if(m)m.content=r;};
+      var tg=D.getElementById('theme-toggle');
+      if(tg)tg.addEventListener('click',function(){var n=D.documentElement.getAttribute('data-theme')==='converza-light'?'dark':'light';apply(n);try{localStorage.setItem('theme',n);}catch(e){}});
+      window.addEventListener('storage',function(e){if(e.key==='theme'&&(e.newValue==='light'||e.newValue==='dark'))apply(e.newValue);});
+      var im=D.getElementById('info-modal'),sd=D.getElementById('status-dot-btn');
+      if(sd&&im&&im.showModal)sd.addEventListener('click',function(){im.showModal();});
     })();
   </script>
   {% block scripts %}{% endblock %}

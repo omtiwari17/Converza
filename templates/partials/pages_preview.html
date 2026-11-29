@@ -10,9 +10,9 @@
       Close
     </button>
   </div>
-  <div class="grid max-h-96 grid-cols-2 gap-2.5 overflow-y-auto sm:grid-cols-3">
+  <div class="grid max-h-96 grid-cols-3 gap-2.5 overflow-y-auto">
     {% for page_name in job.pages %}
-    <div class="flex flex-col justify-between gap-2 rounded-xl border border-base-300 bg-base-200 p-2">
+    <div class="page-thumb-card card-x flex flex-col justify-between gap-2 rounded-xl p-2">
       <button type="button"
               data-enlarge-src="/download/{{ job.id }}/page/{{ loop.index }}?inline=1"
               data-enlarge-kind="image"
@@ -27,7 +27,7 @@
       </button>
       <a href="/download/{{ job.id }}/page/{{ loop.index }}"
          download
-         class="btn btn-outline btn-xs min-h-[36px] w-full border-base-300 text-xs font-medium">
+         class="btn btn-outline btn-xs min-h-[34px] w-full border-base-300 text-xs font-medium">
         Page {{ loop.index }}
       </a>
     </div>

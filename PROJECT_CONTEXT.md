@@ -6,11 +6,11 @@ Converza is a lightweight, private, self-hosted web file converter (video, audio
 ## Architecture Decisions
 - **Strict module separation**:
   - `config.py`: paths (`uploads/`, `outputs/`), upload cap (`500 MB`), TTL (`3600s`), timeout (`900s`).
-  - `registry.py`: sole owner of supported categories/targets, default target selection (`default_target()`), engine status checks (`engine_statuses()`, `all_engines_ready()`), whitelisted per-card options (`validate_options()`), `pdftoppm` multi-page output collection, and `subprocess` argument-list builders (never `shell=True`).
-  - `jobs.py`: sole owner of `subprocess` execution (`ThreadPoolExecutor(max_workers=1)` via `Popen`), thread-safe `JOBS` store, elapsed/output-size tracking, reset (`reset_job()`), multi-page output zipping, bulk ZIP archive assembly, and TTL cleanup thread.
-  - `app.py`: HTTP routing, upload/target/option validation, optional `CONVERZA_PASSWORD` Basic Auth gate, security headers, HTMX OOB partial rendering.
+  - `registry.py`: sole owner of supported categories/targets, default target selection (`default_target()`), engine status checks (`engine_statuses()`, `all_engines_ready()`, `tool_versions()`), whitelisted per-card options (`validate_options()`), `ffprobe`/`pdfinfo` probing (`probe_duration()`, `probe_pdf_pages()`), 160px thumbnail command builders (`build_thumb_cmd()`), `pdftoppm` multi-page output collection, and `subprocess` argument-list builders (never `shell=True`, optional `progress_pipe=True` for `ffmpeg -progress pipe:1`).
+  - `jobs.py`: sole owner of `subprocess` execution (`ThreadPoolExecutor(max_workers=1)` via `Popen`), live `%`/speed/ETA progress pipe tracking (`_communicate_with_progress()`), lazily generated cached thumbnails (`ensure_thumbnail()` with `Semaphore(1)`), thread-safe `JOBS` store + session stats (`session_stats()`), plain error summaries (`friendly_error_summary()`), one-time celebration flags (`mark_celebrated()`), elapsed/output-size tracking, reset (`reset_job()`), multi-page output zipping, bulk ZIP archive assembly, and TTL cleanup thread.
+  - `app.py`: HTTP routing, upload/target/option validation, `/thumb/<job_id>` cached thumbnails, savings badge calculation, live phone stats (`_phone_stats()`), optional `CONVERZA_PASSWORD` Basic Auth gate, security headers, HTMX OOB partial rendering.
 - **No DB / No Redis**: In-memory job store (`JOBS`) protected by `threading.Lock`, single worker thread to prevent phone CPU thermal throttling.
-- **Mobile-first UI (`CONVERZA_UI_SPEC.md`)**: Single `640px` centered column, DaisyUI `converza-dark`/`converza-light` themes (`localStorage.theme`), vendored `htmx.min.js`, prebuilt `static/css/app.css` (< 100 KB), and inline Lucide SVGs in `_icons.html`.
+- **Mobile-first UI (`CONVERZA_UI_SPEC.md` + `CONVERZA_UI_POLISH.md` v2)**: Single `640px` centered column, DaisyUI `converza-dark`/`converza-light` themes (`localStorage.theme`), sky-to-violet `--grad` identity, self-hosted `Space Grotesk` Latin `display.woff2` (`22.4 KB`), `static/favicon.svg` (`772 B`), vendored `htmx.min.js`, prebuilt `static/css/app.css` (`86.6 KB`), compact inline JS (`10.2 KB`), `prefers-reduced-motion` support, and inline Lucide SVGs in `_icons.html`.
 
 ## Tech Stack
 - Python 3.11+, Flask 3.x, Waitress 3.x (`--threads=4`)
@@ -18,31 +18,34 @@ Converza is a lightweight, private, self-hosted web file converter (video, audio
 - CLI converters: `ffmpeg`, `magick`/`convert`, `pandoc`, `pdftoppm`/`pdftotext`/`pdftohtml` (Poppler), `tesseract`
 
 ## File Structure
-- `app.py` — Flask app factory (`create_app()`) and routes (`/`, `/info`, `/healthz`, `/upload`, `/convert/<id>`, `/convert-all`, `/jobs/<id>` GET/DELETE, `/jobs/<id>/delete`, `/jobs/<id>/cancel`, `/jobs/<id>/reset`, `/jobs/<id>/text`, `/jobs/<id>/preview`, `/jobs/<id>/media`, `/download/<id>`, `/download/<id>/page/<n>`, `/zip`, `413` toast handler)
+- `app.py` — Flask app factory (`create_app()`) and routes (`/`, `/info`, `/healthz`, `/upload`, `/thumb/<id>`, `/convert/<id>`, `/convert-all`, `/jobs/<id>` GET/DELETE, `/jobs/<id>/delete`, `/jobs/<id>/cancel`, `/jobs/<id>/reset`, `/jobs/<id>/text`, `/jobs/<id>/preview`, `/jobs/<id>/media`, `/download/<id>`, `/download/<id>/page/<n>`, `/zip`, `413` toast handler)
 - `config.py` — Constants and `ensure_dirs()`
-- `registry.py` — Categories, targets, labels, smart default targets, engine status checks, cached tool/policy/`ocr_langs` discovery, `validate_options()`, `build_cmd()`, `build_steps()`, `collect_multipage_outputs()`
-- `jobs.py` — `is_valid_job_id()`, `create_job()`, `get_job()`, `list_jobs()`, `delete_job()`, `reset_job()`, `cancel_job()`, `submit()`, `run_job()`, `_finalize_output()`, `get_job_page_path()`, `build_zip_archive()`, `cleanup_expired()`, `start_cleanup_thread()`, `clear_stale_dirs()`
+- `registry.py` — Categories, targets, labels, smart default targets, engine status checks, `tool_versions()`, `probe_duration()`, `probe_pdf_pages()`, `build_thumb_cmd()`, cached tool/policy/`ocr_langs` discovery, `validate_options()`, `build_cmd()`, `build_steps()`, `collect_multipage_outputs()`
+- `jobs.py` — `is_valid_job_id()`, `session_stats()`, `friendly_error_summary()`, `mark_celebrated()`, `ensure_thumbnail()`, `create_job()`, `get_job()`, `list_jobs()`, `delete_job()`, `reset_job()`, `cancel_job()`, `submit()`, `run_job()`, `_finalize_output()`, `get_job_page_path()`, `build_zip_archive()`, `cleanup_expired()`, `start_cleanup_thread()`, `clear_stale_dirs()`
 - `templates/_icons.html` — 16 inline Lucide SVG icon macros
-- `templates/base.html` — Sticky 56px header (logo, status dot, icon-only theme toggle), `<main>` (`max-w-[640px]`), `#toast-area`, Info bottom sheet `<dialog>`, lightbox `<dialog id="preview-modal">`
-- `templates/index.html` — Intro (empty only), empty/slim dropzone (`Add more files` when files exist), drag-over & mouse-only `Ctrl+V` paste, `#file-list`, footer line, `#bulk-bar`
-- `templates/partials/file_card.html` — Unified file card (category chip, middle-preserving filename, radio format chips, per-card collapsible Options, 5 state actions + `Pages (N)` / `Preview` options)
-- `templates/partials/bulk_bar.html` — Fixed bottom bar (`Convert all (N)` / `Converting N of M...` / `Download all (ZIP)`) with OOB swaps
-- `templates/partials/info.html` — Info bottom sheet content (Engines, accordion Supported formats, Known limits)
+- `templates/base.html` — Sticky 56px header (gradient SVG logo rotating when `body.is-busy`, `.font-display` wordmark, status dot, icon-only theme toggle), `<main>` (`max-w-[640px]`), `#toast-area`, Info bottom sheet `<dialog>`, lightbox `<dialog id="preview-modal">`
+- `templates/index.html` — Rotating empty-state `<h1>`, floating format chips, pulsing gradient upload circle, 5 category quick tiles, slim dropzone, `#file-list`, footer session counter, `#bulk-bar`, compact inline controller JS
+- `templates/partials/file_card.html` — `.card-x` depth card with 3px left `--cat` bar, `56x56` `/thumb/<id>` thumbnail over icon tile, `[EXT] → [TARGET]` live-flipping header, radio format chips, per-card Options, live `%`/speed/ETA progress bar + rotating status, one-time `data-celebrate="1"` confetti & savings badge, plain error summary
+- `templates/partials/bulk_bar.html` — Fixed bottom bar (`Convert all (N)` / segmented conversion bar / `Download all (ZIP)`) + OOB `#session-count-pill`
+- `templates/partials/info.html` — Info bottom sheet content (`Running on this phone` live stats & tool versions, Engines, accordion Supported formats with `data-info-cat`, Known limits)
 - `templates/partials/toast.html` — Auto-dismissing DaisyUI toast alert
 - `templates/partials/upload_response.html` & `convert_all.html` — Multi-card + OOB bulk bar/toast responses
-- `templates/partials/pages_preview.html`, `media_preview.html`, `text_preview.html` — Multi-page PDF single-page download/enlarge grid + inline image/audio/video/HTML/text previews
-- `static/css/app.css` — Compiled minified Tailwind 3 + DaisyUI 4 CSS (~72.7 KB)
+- `templates/partials/pages_preview.html`, `media_preview.html`, `text_preview.html` — 3-column `.page-thumb-card` grid + inline image/audio/video/HTML/text previews
+- `static/css/app.css` — Compiled minified Tailwind 3 + DaisyUI 4 CSS (~86.6 KB)
+- `static/fonts/display.woff2` — Self-hosted Space Grotesk Latin variable font (~22.4 KB)
+- `static/favicon.svg` — Gradient rounded favicon (772 B)
 - `static/js/htmx.min.js` — Vendored HTMX 2.0.4
-- `static/img/logo.svg` — Converza SVG icon/favicon
+- `static/img/logo.svg` — Converza SVG icon
 - `ui-build/` — PC-only Tailwind/DaisyUI build config
-- `tests/` — `test_registry.py`, `test_routes.py`, `test_hardening.py` (41 tests total)
+- `tests/` — `test_registry.py`, `test_routes.py`, `test_hardening.py` (45 tests total)
 
 ## Completed Work
 - **Phases 1–6 & Features**: Core Flask/Waitress backend, tool/policy detection, `PDF → DOCX/HTML/MD/ODT/EPUB`, multi-page PDF single-page download (`Pages (N)`), inline previews + `<dialog>` lightbox, `Popen` cancellation, hardening (`CONVERZA_PASSWORD`, UUID & path guards).
-- **UI Rebuild (`CONVERZA_UI_SPEC.md`)**: Rebuilt full frontend and supporting backend routes to match `CONVERZA_UI_SPEC.md` (`converza-dark`/`converza-light` tokens, single `640px` column, sticky header with status dot & icon-only toggle, empty/slim dropzone, unified `file_card.html` with radio format chips & per-card Options, OOB `bulk_bar.html`, `GET /info` bottom sheet, `POST /jobs/<id>/reset`, `toast.html`, `_icons.html` macros, static striped reduced-motion bar, `app.css` 72,749 bytes, `41/41` tests passing).
+- **UI Rebuild (`CONVERZA_UI_SPEC.md`)**: Rebuilt full frontend and supporting backend routes to match `CONVERZA_UI_SPEC.md` (`41/41` tests passing).
+- **UI Polish v2 (`CONVERZA_UI_POLISH.md`)**: Implemented sky-to-violet `--grad` identity, self-hosted `display.woff2`, `favicon.svg`, rotating hero + floating chips + category quick tiles, `GET /thumb/<job_id>` cached 160px JPEG thumbnails, live `[EXT] → [TARGET]` flip & animated arrow, real `ffmpeg -progress pipe:1` & `pdftoppm` page progress (`%`, speed, ETA), one-time confetti + check draw + savings badge celebration, plain `friendly_error_summary`, bulk segmented strip + live `"Running on this phone"` `/info` stats, full `prefers-reduced-motion` support (`app.css` 86,605 B, inline JS 10,196 B, `45/45` tests passing).
 
 ## Current Work
-- UI rebuild complete and verified (`41/41` tests); ready to push to `origin/main` and test on Termux.
+- UI polish v2 complete and verified (`45/45` tests); ready to push to `origin/main` and test on Termux.
 
 ## Pending Tasks
 - Pull on Termux phone (`git pull`), verify `magick -version` after `pkg upgrade -y`, and verify live mobile UX + 30-minute screen-off stability.

@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import hmac
 import os
+import platform
 import re
+import shutil
 import time
 from pathlib import Path
 
 from flask import Flask, Response, abort, render_template, request, send_file
 from werkzeug.utils import secure_filename
 
-from config import MAX_UPLOAD_MB, OUTPUT_DIR, UPLOAD_DIR, ensure_dirs
+from config import BASE, MAX_UPLOAD_MB, OUTPUT_DIR, UPLOAD_DIR, ensure_dirs
 import jobs
 import registry
 
@@ -42,8 +44,40 @@ def _format_duration(seconds: int | float | None) -> str:
     return f'{secs // 60:02d}:{secs % 60:02d}'
 
 
-def _row_context(job: dict) -> dict:
-    """Attach available target list, smart default target, elapsed, and preview flags."""
+def _format_uptime(seconds: int) -> str:
+    """Format server uptime concisely."""
+    mins, secs = divmod(max(0, seconds), 60)
+    hours, mins = divmod(mins, 60)
+    days, hours = divmod(hours, 24)
+    if days:
+        return f'{days}d {hours}h'
+    if hours:
+        return f'{hours}h {mins}m'
+    if mins:
+        return f'{mins}m {secs}s'
+    return f'{secs}s'
+
+
+def _savings_badge(job: dict) -> tuple[str | None, str]:
+    """Return (badge_text, kind) where kind is 'saved', 'larger', 'pages', or ''."""
+    pages = job.get('pages') or []
+    if pages:
+        return f'{len(pages)} pages', 'pages'
+    in_size = job.get('size') or 0
+    out_size = job.get('output_size')
+    if job['status'] != 'done' or not out_size or in_size <= 0:
+        return None, ''
+    diff = in_size - out_size
+    if diff > 0:
+        pct = max(1, round((diff / in_size) * 100))
+        return f'Saved {_format_size(diff)} (-{pct}%)', 'saved'
+    if diff < 0:
+        return f'+{_format_size(-diff)}', 'larger'
+    return None, ''
+
+
+def _row_context(job: dict, *, consume_celebration: bool = False) -> dict:
+    """Attach target options, progress, savings, preview, and celebration flags."""
     targets = registry.available_targets(job['category'])
     default_target = job.get('target')
     if not default_target and targets:
@@ -73,6 +107,15 @@ def _row_context(job: dict) -> dict:
     if job['status'] == 'running' and job.get('started_at'):
         elapsed_secs = int(time.time() - job['started_at'])
 
+    celebrate = bool(consume_celebration and is_done and jobs.mark_celebrated(job['id']))
+    savings_label, savings_kind = _savings_badge(job)
+    eta_val = job.get('eta_seconds')
+    error_summary = (
+        jobs.friendly_error_summary(job.get('error'), timed_out=(job.get('error') == 'Timed out'))
+        if job['status'] == 'error'
+        else None
+    )
+
     return {
         **job,
         'targets': targets,
@@ -81,18 +124,29 @@ def _row_context(job: dict) -> dict:
         'preview_kind': preview_kind,
         'page_count': len(pages),
         'elapsed_str': _format_duration(elapsed_secs),
+        'elapsed_secs': int(elapsed_secs or 0),
+        'eta_str': _format_duration(eta_val) if eta_val is not None else None,
+        'celebrate': celebrate,
+        'savings_label': savings_label,
+        'savings_kind': savings_kind,
+        'error_summary': error_summary,
+        'has_thumb': job['category'] in ('image', 'pdf', 'video'),
     }
 
 
 def _bulk_context() -> dict:
-    """Compute bulk action bar state from all active in-memory jobs."""
+    """Compute bulk action bar state and segments from all active in-memory jobs."""
     all_jobs = jobs.list_jobs()
     total = len(all_jobs)
     ready_count = sum(1 for j in all_jobs if j['status'] == 'uploaded')
     active_count = sum(1 for j in all_jobs if j['status'] in ('queued', 'running'))
     done_ids = [j['id'] for j in all_jobs if j['status'] == 'done']
     done_count = len(done_ids)
-    completed_or_active = active_count + done_count
+    segments = [
+        'done' if j['status'] == 'done'
+        else ('active' if j['status'] in ('queued', 'running') else 'pending')
+        for j in all_jobs
+    ]
     return {
         'total': total,
         'ready_count': ready_count,
@@ -102,7 +156,34 @@ def _bulk_context() -> dict:
         'converting_index': min(done_count + 1, total) if active_count else done_count,
         'all_done': total >= 2 and ready_count == 0 and active_count == 0 and done_count >= 2,
         'visible': total >= 2,
-        'completed_or_active': completed_or_active,
+        'segments': segments,
+        'session': jobs.session_stats(),
+    }
+
+
+def _phone_stats() -> dict:
+    """Gather device/process metrics for the Info sheet."""
+    disk_free = None
+    try:
+        disk_free = _format_size(shutil.disk_usage(BASE).free)
+    except OSError:
+        pass
+    cpu_load = None
+    try:
+        if hasattr(os, 'getloadavg'):
+            load1 = os.getloadavg()[0]
+            cpu_load = f'{load1:.2f}'
+    except OSError:
+        pass
+    sess = jobs.session_stats()
+    return {
+        'disk_free': disk_free,
+        'cpu_load': cpu_load,
+        'python_version': platform.python_version(),
+        'uptime': _format_uptime(sess['uptime_seconds']),
+        'converted_count': sess['converted_count'],
+        'processed_size': _format_size(sess['processed_bytes']),
+        'tool_versions': registry.tool_versions(),
     }
 
 
@@ -204,6 +285,7 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
             max_upload_mb=MAX_UPLOAD_MB,
             jobs=current_jobs,
             bulk=_bulk_context(),
+            session=jobs.session_stats(),
             all_ready=registry.all_engines_ready(),
         )
 
@@ -213,8 +295,16 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
             'partials/info.html',
             engines=registry.engine_statuses(),
             capabilities=_capabilities(),
+            phone=_phone_stats(),
             max_upload_mb=MAX_UPLOAD_MB,
         )
+
+    @application.get('/thumb/<job_id>')
+    def thumbnail(job_id: str):
+        thumb_path = jobs.ensure_thumbnail(job_id)
+        if thumb_path is None:
+            abort(404)
+        return send_file(thumb_path, mimetype='image/jpeg', max_age=3600)
 
     @application.get('/healthz')
     def healthz():
@@ -268,7 +358,9 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
             options = registry.validate_options(_extract_options(request.form))
         except ValueError:
             abort(400)
-        steps, out = registry.build_steps(job['category'], src, dst_base, target, options=options)
+        steps, out = registry.build_steps(
+            job['category'], src, dst_base, target, options=options, progress_pipe=True
+        )
         updated, err = jobs.submit(job_id, steps, out, target)
         if err == 'not_found' or updated is None:
             abort(404)
@@ -315,7 +407,9 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
                 abort(400)
             src = UPLOAD_DIR / jid / f"in.{job['ext']}"
             dst_base = OUTPUT_DIR / jid / 'out'
-            steps, out = registry.build_steps(job['category'], src, dst_base, target, options=validated_opts)
+            steps, out = registry.build_steps(
+                job['category'], src, dst_base, target, options=validated_opts, progress_pipe=True
+            )
             pending_specs.append((job, steps, out, target))
 
         if not matched_any:
@@ -340,7 +434,7 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
         job = jobs.get_job(job_id) or abort(404)
         return render_template(
             'partials/file_card.html',
-            job=_row_context(job),
+            job=_row_context(job, consume_celebration=True),
             bulk=_bulk_context(),
             include_bulk_oob=True,
         )
