@@ -110,7 +110,7 @@ def friendly_error_summary(raw_error: str | None, *, timed_out: bool = False) ->
         'not available on this device',
     )):
         return raw
-    if 'policy' in low or 'unsupported' in low or 'not authorized' in low:
+    if 'policy' in low or 'unsupported' in low or 'not authorized' in low or 'no decode delegate' in low or 'no encode delegate' in low:
         return "That format combination isn't supported."
     return 'Try a smaller file or another format.'
 

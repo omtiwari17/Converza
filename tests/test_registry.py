@@ -19,6 +19,8 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(registry.detect_category('.MP3'), 'audio')
         self.assertEqual(registry.detect_category('webp'), 'image')
         self.assertEqual(registry.detect_category('.AVIF'), 'image')
+        self.assertEqual(registry.detect_category('.HEIC'), 'image')
+        self.assertEqual(registry.detect_category('heif'), 'image')
         self.assertEqual(registry.detect_category('docx'), 'document')
         self.assertEqual(registry.detect_category('pdf'), 'pdf')
         self.assertIsNone(registry.detect_category('exe'))
@@ -122,6 +124,25 @@ class RegistryTests(unittest.TestCase):
         self.assertIn('-quality', cmd_a)
         self.assertIn('80', cmd_a)
 
+        cmd_h, out_h = registry.build_cmd(
+            'image', 'in.png', 'out', 'heic',
+            require_tool=False,
+            options={'image_quality': '82'},
+        )
+        self.assertEqual(out_h, 'out.heic')
+        self.assertIn('-quality', cmd_h)
+        self.assertIn('82', cmd_h)
+
+        steps_heic_ocr, out_heic_ocr = registry.build_steps(
+            'image', 'photo.heic', 'out', 'ocr_txt',
+            require_tool=False,
+            options={'ocr_lang': 'eng'},
+        )
+        self.assertEqual(out_heic_ocr, 'out.txt')
+        self.assertEqual(len(steps_heic_ocr), 2)
+        self.assertEqual(steps_heic_ocr[0][1:], ['photo.heic', 'out_stage.png'])
+        self.assertEqual(steps_heic_ocr[1][1:], ['out_stage.png', 'out', '-l', 'eng'])
+
         cmd_o, _ = registry.build_cmd(
             'image', 'in.png', 'out', 'ocr_txt',
             require_tool=False,
@@ -151,6 +172,8 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(registry.default_target('image', 'png'), 'jpg')
             self.assertEqual(registry.default_target('image', 'jpg'), 'png')
             self.assertEqual(registry.default_target('image', 'avif'), 'jpg')
+            self.assertEqual(registry.default_target('image', 'heic'), 'jpg')
+            self.assertEqual(registry.default_target('image', 'heif'), 'jpg')
 
     def test_pdf_to_html_and_docx_steps(self):
         steps_html, out_html = registry.build_steps('pdf', 'in.pdf', 'out', 'html', require_tool=False)
@@ -181,12 +204,15 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(registry.available_targets('document'), [])
             self.assertNotIn('pdf', registry.available_targets('image'))
             self.assertNotIn('avif', registry.available_targets('image'))
+            self.assertNotIn('heic', registry.available_targets('image'))
             self.assertIn('ocr_txt', registry.available_targets('image'))
             self.assertIn('webp', registry.available_targets('image'))
             self.assertEqual(registry.available_targets('pdf'), ['png', 'jpg'])
 
             fake_tools['magick_avif'] = True
+            fake_tools['magick_heic'] = True
             self.assertIn('avif', registry.available_targets('image'))
+            self.assertIn('heic', registry.available_targets('image'))
 
     def test_collect_multipage_outputs_natural_order(self):
         with tempfile.TemporaryDirectory() as tmp:

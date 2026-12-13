@@ -286,6 +286,56 @@ class ToolsAndActionsTests(unittest.TestCase):
             self.assertIn('Conversion was cancelled.', html)
             fake_proc.terminate.assert_called_once()
 
+    def test_heic_compress_and_ocr_handling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'photo.heic'
+            out_dir = Path(tmp) / 'out'
+            out_dir.mkdir()
+            src.write_bytes(b'H' * 1000)
+
+            seen_cmds = []
+
+            def fake_sh(cmd, timeout=900):
+                seen_cmds.append(list(cmd))
+                out_arg = cmd[-1]
+                Path(out_arg).write_bytes(b'S' * 400)
+
+            fake_tools = {k: 'ok' for k in registry.get_tools()}
+            fake_tools['magick'] = '/usr/bin/magick'
+            fake_tools['magick_heic'] = True
+            with mock.patch('registry.get_tools', return_value=fake_tools), \
+                 mock.patch('tools.sh', side_effect=fake_sh):
+                res_p, _ = tools.compress_image(src, out_dir, 'heic', {'preset': 'balanced'})
+                self.assertEqual(res_p.name, 'out.heic')
+                self.assertIn('-quality', seen_cmds[-1])
+
+            fake_tools['magick_heic'] = False
+            with mock.patch('registry.get_tools', return_value=fake_tools), \
+                 mock.patch('tools.sh', side_effect=fake_sh):
+                res_fb, _ = tools.compress_image(src, out_dir, 'heic', {'preset': 'balanced'})
+                self.assertEqual(res_fb.name, 'out.jpg')
+                res_rsz, _ = tools.resize_image(src, out_dir, 'heic', width=800)
+                self.assertEqual(res_rsz.name, 'out.jpg')
+
+            ocr_cmds = []
+
+            def fake_ocr_sh(cmd, timeout=900):
+                ocr_cmds.append(list(cmd))
+                if cmd[0] == '/usr/bin/magick':
+                    Path(cmd[-1]).write_bytes(b'PNG')
+                else:
+                    Path(f'{cmd[2]}.txt').write_text('hello heic', encoding='utf-8')
+
+            fake_tools['tesseract'] = '/usr/bin/tesseract'
+            with mock.patch('registry.get_tools', return_value=fake_tools), \
+                 mock.patch('tools.sh', side_effect=fake_ocr_sh):
+                ocr_out, _ = tools.ocr_to_text(src, out_dir, 'image', lang='eng')
+                self.assertEqual(ocr_out.read_text(encoding='utf-8'), 'hello heic')
+                self.assertEqual(len(ocr_cmds), 2)
+                self.assertEqual(ocr_cmds[0][0], '/usr/bin/magick')
+                self.assertEqual(ocr_cmds[1][0], '/usr/bin/tesseract')
+                self.assertFalse((out_dir / 'ocr_stage.png').exists())
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

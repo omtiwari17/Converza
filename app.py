@@ -131,7 +131,13 @@ def _row_context(job: dict, *, consume_celebration: bool = False) -> dict:
         flow_target_label = registry.target_label(default_target) if default_target else '?'
     elif active_action == 'compress':
         opts = job.get('opts') or {}
-        flow_target_label = 'JPG' if (job['category'] == 'image' and opts.get('target_kb')) else job['ext'].upper()
+        if job['category'] == 'image' and (
+            opts.get('target_kb')
+            or (job['ext'] in ('heic', 'heif') and not registry.get_tools().get('magick_heic'))
+        ):
+            flow_target_label = 'JPG'
+        else:
+            flow_target_label = job['ext'].upper()
     elif active_action == 'ocr':
         flow_target_label = 'TXT'
     elif active_action == 'pdfimages':
@@ -440,7 +446,13 @@ def create_app(*, start_cleanup: bool = True, clean_on_start: bool = True) -> Fl
             updated, err = jobs.submit(job_id, steps, out, target)
         else:
             if action == 'compress':
-                target_badge = 'jpg' if (job['category'] == 'image' and validated.get('target_kb')) else job['ext']
+                if job['category'] == 'image' and (
+                    validated.get('target_kb')
+                    or (job['ext'] in ('heic', 'heif') and not registry.get_tools().get('magick_heic'))
+                ):
+                    target_badge = 'jpg'
+                else:
+                    target_badge = job['ext']
             elif action == 'ocr':
                 target_badge = 'txt'
             elif action == 'pdfimages' or (action == 'pages' and validated.get('pages_mode') == 'split'):

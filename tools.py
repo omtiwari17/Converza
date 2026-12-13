@@ -166,6 +166,16 @@ def image_to_target(src: str | Path, out: str | Path, target_bytes: int) -> tupl
     raise ToolError('Could not reach that size. Try a larger target.')
 
 
+def _writable_image_ext(ext: str) -> str:
+    """Return an ImageMagick-writable extension, falling back to jpg if HEIC encoding is unavailable."""
+    clean = 'jpg' if ext.lower() in ('jpg', 'jpeg') else ext.lower()
+    if clean in ('heic', 'heif'):
+        import registry
+        if not registry.get_tools().get('magick_heic'):
+            return 'jpg'
+    return clean
+
+
 def compress_image(src: str | Path, out_dir: Path, ext: str, opts: dict) -> tuple[Path, str]:
     magick = _find_magick()
     if not magick:
@@ -175,14 +185,15 @@ def compress_image(src: str | Path, out_dir: Path, ext: str, opts: dict) -> tupl
     preset = opts.get('preset', 'balanced')
     q, maxside = IMG_PRESETS[preset]
     clean_ext = 'jpg' if ext.lower() in ('jpg', 'jpeg') else ext.lower()
+    out_ext = 'png' if clean_ext == 'gif' else _writable_image_ext(clean_ext)
     src_spec = f'{src}[0]' if clean_ext == 'gif' else str(src)
-    out = out_dir / ('out.png' if clean_ext == 'gif' else f'out.{clean_ext}')
+    out = out_dir / f'out.{out_ext}'
     cmd = [magick, src_spec, '-auto-orient', '-strip']
     if maxside:
         cmd += ['-resize', f'{maxside}x{maxside}>']
-    if clean_ext in ('jpg', 'webp', 'avif'):
+    if out_ext in ('jpg', 'webp', 'avif', 'heic', 'heif'):
         cmd += ['-quality', str(q)]
-    if clean_ext == 'jpg':
+    if out_ext == 'jpg':
         cmd += ['-sampling-factor', '4:2:0', '-interlace', 'Plane']
     if clean_ext in ('png', 'gif'):
         cmd += ['-define', 'png:compression-level=9']
@@ -327,14 +338,15 @@ def trim_media(src: str | Path, out_dir: Path, ext: str, start: str, end: str, p
 
 
 def strip_metadata(src: str | Path, out_dir: Path, ext: str, category: str) -> tuple[Path, str]:
-    out = out_dir / f'out.{ext}'
     if category == 'image':
         magick = _find_magick()
         if not magick:
             raise ToolError('ImageMagick is not available on this device.')
+        out = out_dir / f'out.{_writable_image_ext(ext)}'
         sh([magick, str(src), '-strip', str(out)], TIMEOUT_SHORT)
     else:
         ffmpeg = _find_bin('ffmpeg', 'ffmpeg')
+        out = out_dir / f'out.{ext}'
         sh([ffmpeg, '-y', '-i', str(src), '-map_metadata', '-1', '-c', 'copy', str(out)], TIMEOUT_MED)
     return out, 'Metadata removed'
 
@@ -350,7 +362,7 @@ def resize_image(src: str | Path, out_dir: Path, ext: str, width: int | None = N
     magick = _find_magick()
     if not magick:
         raise ToolError('ImageMagick is not available on this device.')
-    out = out_dir / f'out.{ext}'
+    out = out_dir / f'out.{_writable_image_ext(ext)}'
     geom = f'{int(width)}x' if width else f'{int(percent)}%'
     sh([magick, str(src), '-auto-orient', '-resize', geom, str(out)], TIMEOUT_SHORT)
     return out, ''
@@ -362,7 +374,7 @@ def rotate_image(src: str | Path, out_dir: Path, ext: str, deg: int) -> tuple[Pa
     magick = _find_magick()
     if not magick:
         raise ToolError('ImageMagick is not available on this device.')
-    out = out_dir / f'out.{ext}'
+    out = out_dir / f'out.{_writable_image_ext(ext)}'
     sh([magick, str(src), '-auto-orient', '-rotate', str(deg), str(out)], TIMEOUT_SHORT)
     return out, ''
 
@@ -403,7 +415,19 @@ def ocr_to_text(src: str | Path, out_dir: Path, category: str, lang: str = 'eng'
     tesseract = _find_bin('tesseract', 'tesseract')
     out = out_dir / 'out.txt'
     if category == 'image':
-        sh([tesseract, str(src), str(out_dir / 'out'), '-l', lang], 180)
+        src_path = Path(src)
+        ocr_src = src_path
+        if src_path.suffix.lower() in ('.heic', '.heif', '.avif'):
+            magick = _find_magick()
+            if not magick:
+                raise ToolError('ImageMagick is not available on this device.')
+            ocr_src = out_dir / 'ocr_stage.png'
+            sh([magick, str(src_path), str(ocr_src)], TIMEOUT_SHORT)
+        try:
+            sh([tesseract, str(ocr_src), str(out_dir / 'out'), '-l', lang], 180)
+        finally:
+            if ocr_src != src_path:
+                ocr_src.unlink(missing_ok=True)
         return out, ''
     pdftoppm = _find_bin('pdftoppm', 'pdftoppm')
     with tempfile.TemporaryDirectory(dir=out_dir) as tmp_dir:

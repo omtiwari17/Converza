@@ -512,6 +512,7 @@ class RoutesTests(unittest.TestCase):
             html = res.get_data(as_text=True)
             self.assertIn('value="jpg"', html)
             self.assertIn('value="avif"', html)
+            self.assertIn('value="heic"', html)
             self.assertIn('checked', html)
 
             avif_up = self.client.post(
@@ -522,6 +523,25 @@ class RoutesTests(unittest.TestCase):
             self.assertEqual(avif_up.status_code, 200)
             self.assertIn('sample', avif_up.get_data(as_text=True))
             self.assertIn('.avif', avif_up.get_data(as_text=True))
+
+            heic_up = self.client.post(
+                '/upload',
+                data={'files': (io.BytesIO(b'fakeheic'), 'IMG_001.heic')},
+                content_type='multipart/form-data',
+            )
+            self.assertEqual(heic_up.status_code, 200)
+            heic_html = heic_up.get_data(as_text=True)
+            self.assertIn('IMG_001', heic_html)
+            self.assertIn('.heic', heic_html)
+            self.assertIn('Convert to JPG', heic_html)
+
+            heif_up = self.client.post(
+                '/upload',
+                data={'files': (io.BytesIO(b'fakeheif'), 'burst.heif')},
+                content_type='multipart/form-data',
+            )
+            self.assertEqual(heif_up.status_code, 200)
+            self.assertIn('.heif', heif_up.get_data(as_text=True))
 
     def test_index_renders_supported_formats_disclosure(self):
         res = self.client.get('/')

@@ -9,7 +9,7 @@ from pathlib import Path
 CATEGORIES: dict[str, set[str]] = {
     'video': {'mp4', 'mkv', 'avi', 'mov', 'webm'},
     'audio': {'mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'},
-    'image': {'png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'bmp', 'tiff'},
+    'image': {'png', 'jpg', 'jpeg', 'webp', 'avif', 'heic', 'heif', 'gif', 'bmp', 'tiff'},
     'document': {'md', 'html', 'docx', 'odt', 'epub', 'txt', 'rst'},
     'pdf': {'pdf'},
 }
@@ -17,10 +17,12 @@ CATEGORIES: dict[str, set[str]] = {
 TARGETS: dict[str, list[str]] = {
     'video': ['mp4', 'mkv', 'webm', 'gif', 'mp3', 'wav', 'm4a'],
     'audio': ['mp3', 'wav', 'flac', 'ogg', 'm4a'],
-    'image': ['png', 'jpg', 'webp', 'avif', 'gif', 'bmp', 'tiff', 'pdf', 'ocr_txt'],
+    'image': ['png', 'jpg', 'webp', 'avif', 'heic', 'gif', 'bmp', 'tiff', 'pdf', 'ocr_txt'],
     'document': ['md', 'html', 'docx', 'odt', 'epub', 'txt'],
     'pdf': ['png', 'jpg', 'txt', 'html', 'docx', 'md', 'odt', 'epub'],
 }
+
+_TESSERACT_NEEDS_MAGICK = {'heic', 'heif', 'avif'}
 
 TARGET_LABELS: dict[str, str] = {
     'ocr_txt': 'Text (OCR)',
@@ -119,19 +121,19 @@ def _can_magick_write_pdf(magick_bin: str | None) -> bool:
         return False
 
 
-def _can_magick_avif(magick_bin: str | None) -> bool:
-    """Check whether ImageMagick has a working AVIF encoder/delegate."""
+def _can_magick_encode(magick_bin: str | None, fmt: str) -> bool:
+    """Check whether ImageMagick has a working encoder/delegate for fmt."""
     if not magick_bin:
         return False
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            probe_avif = Path(tmp) / 'probe.avif'
+            probe_out = Path(tmp) / f'probe.{fmt}'
             res = subprocess.run(
-                [magick_bin, 'xc:white', '-resize', '2x2!', f'avif:{probe_avif}'],
+                [magick_bin, 'xc:white', '-resize', '2x2!', f'{fmt}:{probe_out}'],
                 capture_output=True,
                 timeout=10,
             )
-            return res.returncode == 0 and probe_avif.is_file() and probe_avif.stat().st_size > 0
+            return res.returncode == 0 and probe_out.is_file() and probe_out.stat().st_size > 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -168,7 +170,8 @@ def get_tools() -> dict[str, str | bool | list[str] | None]:
         'ffprobe': shutil.which('ffprobe'),
         'magick': magick_bin,
         'magick_pdf': _can_magick_write_pdf(magick_bin),
-        'magick_avif': _can_magick_avif(magick_bin),
+        'magick_avif': _can_magick_encode(magick_bin, 'avif'),
+        'magick_heic': _can_magick_encode(magick_bin, 'heic'),
         'tesseract': tesseract_bin,
         'ocr_langs': _ocr_langs(tesseract_bin),
         'pandoc': shutil.which('pandoc'),
@@ -203,6 +206,8 @@ def is_target_available(category: str, target: str) -> bool:
             return bool(tools['magick']) and bool(tools['magick_pdf'])
         if target == 'avif':
             return bool(tools['magick']) and bool(tools.get('magick_avif'))
+        if target == 'heic':
+            return bool(tools['magick']) and bool(tools.get('magick_heic'))
         return bool(tools['magick'])
     if category == 'document':
         return bool(tools['pandoc'])
@@ -573,7 +578,7 @@ def build_cmd(
         cmd = [magick, src_str]
         if width is not None:
             cmd.extend(['-resize', f'{width}x'])
-        if quality_str and target in ('jpg', 'webp', 'avif'):
+        if quality_str and target in ('jpg', 'webp', 'avif', 'heic'):
             cmd.extend(['-quality', quality_str])
         cmd.append(out)
         return cmd, out
@@ -610,6 +615,19 @@ def build_steps(
     progress_pipe: bool = False,
 ) -> tuple[list[list[str]], str]:
     """Build one or more sequential subprocess argument lists for a conversion."""
+    if category == 'image' and target == 'ocr_txt' and Path(src).suffix.lower().lstrip('.') in _TESSERACT_NEEDS_MAGICK:
+        tools = get_tools()
+        if require_tool and not (is_target_available(category, target) and tools.get('magick')):
+            raise RuntimeError(f'Required converter tool is not available for {category} -> {target}')
+        clean_opts = validate_options(options)
+        magick = str(tools['magick'] or 'magick')
+        tesseract = str(tools['tesseract'] or 'tesseract')
+        stage_png = f'{dst_base}_stage.png'
+        ocr_cmd = [tesseract, stage_png, str(dst_base)]
+        if clean_opts['ocr_lang']:
+            ocr_cmd.extend(['-l', clean_opts['ocr_lang']])
+        return [[magick, str(src), stage_png], ocr_cmd], f'{dst_base}.txt'
+
     if category == 'pdf' and target in ('docx', 'md', 'odt', 'epub'):
         if require_tool and not is_target_available(category, target):
             raise RuntimeError(f'Required converter tool is not available for {category} -> {target}')

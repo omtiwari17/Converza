@@ -33,9 +33,9 @@ COMPRESS_HINTS: dict[str, str] = {
 
 QUICK_TOOLS: list[dict[str, str]] = [
     {'id': 'compress_pdf', 'label': 'Compress PDF', 'category': 'pdf', 'action': 'compress', 'accept': '.pdf', 'multi': '0'},
-    {'id': 'compress_image', 'label': 'Compress image', 'category': 'image', 'action': 'compress', 'accept': 'image/*', 'multi': '0'},
+    {'id': 'compress_image', 'label': 'Compress image', 'category': 'image', 'action': 'compress', 'accept': 'image/*,.heic,.heif', 'multi': '0'},
     {'id': 'merge_pdf', 'label': 'Merge PDFs', 'category': 'pdf', 'action': 'merge_pdf', 'accept': '.pdf', 'multi': '1'},
-    {'id': 'images_to_pdf', 'label': 'Images to PDF', 'category': 'image', 'action': 'images_to_pdf', 'accept': 'image/*', 'multi': '1'},
+    {'id': 'images_to_pdf', 'label': 'Images to PDF', 'category': 'image', 'action': 'images_to_pdf', 'accept': 'image/*,.heic,.heif', 'multi': '1'},
     {'id': 'split_pdf', 'label': 'Split PDF', 'category': 'pdf', 'action': 'pages', 'accept': '.pdf', 'multi': '0'},
     {'id': 'trim_video', 'label': 'Trim video', 'category': 'video', 'action': 'trim', 'accept': 'video/*', 'multi': '0'},
 ]

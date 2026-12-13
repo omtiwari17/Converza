@@ -8,7 +8,7 @@ A lightweight, private, self-hosted file converter built with Flask, Waitress, H
 |---|---|---|---|
 | **Video** | `mp4`, `mkv`, `avi`, `mov`, `webm` | `mp4`, `mkv`, `webm`, `gif`, `mp3`, `wav`, `m4a` | `ffmpeg` |
 | **Audio** | `mp3`, `wav`, `flac`, `ogg`, `m4a`, `aac` | `mp3`, `wav`, `flac`, `ogg`, `m4a` | `ffmpeg` |
-| **Image** | `png`, `jpg`, `jpeg`, `webp`, `gif`, `bmp`, `tiff` | `png`, `jpg`, `webp`, `gif`, `bmp`, `tiff`, `pdf`, `Text (OCR)` | `magick` / `convert`, `tesseract` |
+| **Image** | `png`, `jpg`, `jpeg`, `webp`, `avif`, `heic`, `heif`, `gif`, `bmp`, `tiff` | `png`, `jpg`, `webp`, `avif`, `heic`, `gif`, `bmp`, `tiff`, `pdf`, `Text (OCR)` | `magick` / `convert`, `tesseract` |
 | **Document** | `md`, `html`, `docx`, `odt`, `epub`, `txt`, `rst` | `md`, `html`, `docx`, `odt`, `epub`, `txt` | `pandoc` |
 | **PDF** | `pdf` | `png`, `jpg`, `txt`, `html`, `docx`, `md`, `odt`, `epub` | `pdftoppm`, `pdftotext`, `pdftohtml` + `pandoc` |
 
